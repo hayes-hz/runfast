@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Runfast</string>
+
+    <!-- 底部导航 -->
+    <string name="tab_run">跑步</string>
+    <string name="tab_settings">参数</string>
+    <string name="tab_more">更多</string>
+
+    <!-- 跑步页 -->
+    <string name="label_distance">本次距离</string>
+    <string name="label_time">用时</string>
+    <string name="label_pace">配速</string>
+    <string name="label_speed_unit">m/s</string>
+    <string name="label_live_track">实时轨迹</string>
+    <string name="label_recent">最近记录</string>
+    <string name="status_ready">就绪</string>
+    <string name="btn_start">开始</string>
+    <string name="btn_pause">暂停</string>
+    <string name="btn_resume">恢复</string>
+    <string name="btn_stop">终止</string>
+    <string name="history_empty">还没有记录，跑完一次就会出现在这里</string>
+    <string name="history_total">累计 %1$.2f km · %2$d 次</string>
+
+    <!-- 参数页 -->
+    <string name="title_settings">参数设置</string>
+    <string name="label_track_file">轨迹文件</string>
+    <string name="btn_browse">浏览</string>
+    <string name="default_path">默认路径</string>
+    <string name="not_loaded">未加载</string>
+    <string name="track_info_empty">路径点数量: 0, 路径总距离: 0.00 m</string>
+    <string name="label_core_params">核心参数</string>
+    <string name="label_pace_input">配速</string>
+    <string name="unit_per_km">/公里</string>
+    <string name="label_step_spm">步频</string>
+    <string name="unit_spm">步/分</string>
+    <string name="label_speed_mps">速度</string>
+    <string name="unit_mps">m/s</string>
+    <string name="pace_hint_empty">填速度后自动算配速</string>
+    <string name="pace_hint_fmt">≈ %1$s /公里 · %2$s</string>
+    <string name="pace_fast_ok">满足最低配速要求</string>
+    <string name="pace_too_slow">低于最低配速，成绩无效</string>
+    <string name="stride_hint_empty">填步频后可校验步幅</string>
+    <string name="stride_hint_fmt">步幅 %1$.2f 米 · %2$s</string>
+    <string name="stride_too_short">偏小，会被判步频过高</string>
+    <string name="stride_too_long">偏大，会被判步频异常</string>
+    <string name="stride_ok">正常区间</string>
+    <string name="live_spm_idle">步频 -- 步/分 · 摇动手机开始检测</string>
+    <string name="live_spm_fmt">步频 %1$d 步/分 · %2$s</string>
+    <string name="live_spm_target_fmt">步频 %1$d 步/分（目标 %2$d）· %3$s</string>
+    <string name="rule_title">学校要求（南宁师范大学 · 阳光跑）</string>
+    <string name="rule_body">单次最低里程　1.5 公里\n单次最高配速　3\'00\" /公里（不能更快）\n单次最慢配速　11\'00\" /公里（不能更慢）\n单次最高步频　250 步/分\n单次最低步频　60 步/分\n跑中认证　　　0.5–0.8 公里之间需再次认证\n中途暂停　　　允许\n单日次数　　　1 次\n学期目标　　　50 次</string>
+    <string name="label_target">目标距离</string>
+    <string name="unit_km">公里</string>
+    <string name="label_variation">变速幅度</string>
+    <string name="unit_percent">%</string>
+    <string name="btn_import_json">导入参数 JSON</string>
+    <string name="label_how_to">使用说明</string>
+    <string name="help_text">① 参数页点「浏览」选 tracks.kml（内含三条路线）\n② 填目标距离，App 会按距离自动挑路线：\n    1.5~2 公里 → 内圈 400 m\n    2.5~4 公里 → 外沿 466 m\n    5 公里以上 → 运动场 657 m\n③ 回跑步页点「开始」，先开小程序再开本 App\n\n配速与步频参考（真人数据）：\n    4\'00" 约 175 步/分    5\'00" 约 165 步/分\n    5\'40" 约 155 步/分    6\'30" 约 145 步/分\n    7\'30" 约 135 步/分\n\n注意：步频由手机传感器产生，本 App 只模拟位置。</string>
+    <string name="pace_hint_default">例如 5\'40</string>
+
+    <!-- 更多页 -->
+    <string name="title_more">更多</string>
+    <string name="btn_floating">开启悬浮窗</string>
+    <string name="btn_check_update">检查更新</string>
+    <string name="btn_invite">邀请好友下载</string>
+    <string name="btn_language">语言设置</string>
+    <string name="label_about">关于</string>
+    <string name="about_text">Runfast v%1$s\n版本号 %2$d\n%3$s</string>
+    <string name="about_hint">轨迹文件放在手机任意目录，用「参数」页的「浏览」导入。目标距离填 0 表示跑满整条轨迹，填数字则按该公里数自动绕圈。</string>
+
+    <!-- 悬浮窗 -->
+    <string name="float_title">路线模拟 · 拖动我</string>
+    <string name="float_pause">暂停</string>
+    <string name="float_stop">停止</string>
+
+    <!-- 通知 -->
+    <string name="notification_title">Runfast 模拟位置运行中</string>
+
+    <!-- 通用 -->
+    <string name="ok">确定</string>
+    <string name="cancel">取消</string>
+    <string name="close">关闭</string>
+    <string name="got_it">知道了</string>
+    <string name="notif_location_running">模拟定位运行中</string>
+    <string name="notif_widget_ready">悬浮窗已就绪，可切到其他应用</string>
+    <string name="notif_widget_opened">悬浮窗已开启</string>
+    <string name="notif_channel_location">模拟定位</string>
+    <string name="notif_channel_widget">悬浮窗</string>
+    <string name="title_route_sim">路线模拟</string>
+    <string name="btn_start_sim">开始模拟</string>
+    <string name="label_speed">速度</string>
+    <string name="label_loops">循环</string>
+    <string name="btn_satellite">卫星图</string>
+    <string name="btn_stop_sim">停止模拟</string>
+</resources>

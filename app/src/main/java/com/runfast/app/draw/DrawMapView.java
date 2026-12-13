@@ -1,0 +1,587 @@
+package com.runfast.app.draw;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.util.AttributeSet;
+import android.util.Log;
+import android.view.GestureDetector;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
+import android.view.View;
+
+import com.runfast.app.CoordShift;
+import com.runfast.app.ui.TileLoader;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 绘制用地图。
+ *
+ * 和展示型的 RouteMapView 分开写，因为职责完全不同：
+ *   - 这里要处理点击加点、双指缩放、拖动平移
+ *   - 展示型只需要按数据画出来
+ *
+ * 坐标：内部统一用 WGS-84 存点，绘制时转 GCJ-02 对齐高德瓦片。
+ * 卫星图用 WGS-84 原始坐标。
+ *
+ * 缩放采用浮点层级：zoom 可以是 17.36 这种小数，瓦片按 floor(zoom) 取
+ * （瓦片源最高 18 级），超出部分放大绘制。上限 20 级约 0.14 m/px，
+ * 放大到 1 米可见 7 像素，画操场这种几十米的闭合线足够精确。
+ */
+public class DrawMapView extends View {
+
+    private static final String TAG = "DrawMapView";
+
+    /** 一个点（WGS-84） */
+    public static class Pt {
+        public final double lat;
+        public final double lon;
+
+        public Pt(double lat, double lon) {
+            this.lat = lat;
+            this.lon = lon;
+        }
+    }
+
+    /** 加点回调 */
+    public interface OnPointListener {
+        void onPointsChanged(int count, double meters);
+    }
+
+    /** 缩放/比例尺变化回调，供外部显示当前精度 */
+    public interface OnViewListener {
+        void onViewChanged(float zoom, double metersPerPixel);
+    }
+
+    private static final int TILE = 256;
+
+    /** 最小层级：再小整条路线就挤成一团 */
+    private static final float MIN_ZOOM = 13f;
+    /** 最大层级：20 级约 0.14 m/px，1 米约 7 像素 */
+    private static final float MAX_ZOOM = 20f;
+    /** 瓦片源最高级别，超过就放大绘制 */
+    private static final int MAX_TILE_Z = 18;
+
+    private final TileLoader tiles =
+            new TileLoader(getContext().getCacheDir());
+
+    private final Paint pLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pDot = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pDotEdge = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pEmpty = new Paint();
+    private final Paint pScaleBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pScaleLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pScaleText = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private final List<Pt> raw = new ArrayList<>();      // WGS-84 原始点
+    private final List<double[]> gcj = new ArrayList<>(); // 转 GCJ-02 后
+
+    private double centerLat = 23.1781;
+    private double centerLon = 108.2800;
+    private float zoom = 17f;
+
+    private boolean satellite = true;
+    private boolean drawMode = true;
+
+    /** 双指缩放进行中：暂停新瓦片请求，避免线程池被塞爆导致掉帧 */
+    private boolean scaling = false;
+
+    private final Rect srcRect = new Rect();
+    private final RectF dstRect = new RectF();
+    private final Paint pTile = new Paint(Paint.FILTER_BITMAP_FLAG);
+
+    private GestureDetector gesture;
+    private ScaleGestureDetector scaleGesture;
+
+    private OnPointListener listener;
+    private OnViewListener viewListener;
+
+    /** 轨迹 Path 缓存：瓦片逐张到位会频繁 invalidate，避免每帧重建 */
+    private Path cachedPath;
+    private float cacheZoom;
+    private double cacheLat, cacheLon;
+    private int cacheCount = -1;
+
+    public DrawMapView(Context c) { super(c); init(); }
+    public DrawMapView(Context c, AttributeSet a) { super(c, a); init(); }
+    public DrawMapView(Context c, AttributeSet a, int s) { super(c, a, s); init(); }
+
+    private void init() {
+        pLine.setColor(0xFF3B82F6);
+        pLine.setStyle(Paint.Style.STROKE);
+        pLine.setStrokeWidth(6f);
+        pLine.setStrokeCap(Paint.Cap.ROUND);
+        pLine.setStrokeJoin(Paint.Join.ROUND);
+
+        pDot.setColor(0xFF3B82F6);
+        pDot.setStyle(Paint.Style.FILL);
+
+        pDotEdge.setColor(0xFFFFFFFF);
+        pDotEdge.setStyle(Paint.Style.STROKE);
+        pDotEdge.setStrokeWidth(3f);
+
+        pEmpty.setColor(0xFFE8EAED);
+
+        pScaleBg.setStyle(Paint.Style.FILL);
+        pScaleBg.setColor(0xB3FFFFFF);
+
+        pScaleLine.setStyle(Paint.Style.STROKE);
+        pScaleLine.setStrokeWidth(dp(2));
+        pScaleLine.setColor(0xFF1F2937);
+        pScaleLine.setStrokeCap(Paint.Cap.ROUND);
+
+        pScaleText.setColor(0xFF1F2937);
+        pScaleText.setTextSize(dp(10));
+        pScaleText.setAntiAlias(true);
+
+        tiles.addListener(this::postInvalidate);
+
+        gesture = new GestureDetector(getContext(), new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onSingleTapUp(MotionEvent e) {
+                if (!drawMode) return false;
+                addPointAt(e.getX(), e.getY());
+                return true;
+            }
+
+            @Override
+            public boolean onScroll(MotionEvent e1, MotionEvent e2, float dx, float dy) {
+                // 双指缩放时不平移
+                if (e2.getPointerCount() > 1) return false;
+                float s = scale();
+                int rz = renderZ();
+                double cx = lonToX(centerLon, rz) + dx / s;
+                double cy = latToY(centerLat, rz) + dy / s;
+                centerLon = xToLon(cx, rz);
+                centerLat = yToLat(cy, rz);
+                postInvalidate();
+                return true;
+            }
+        });
+
+        scaleGesture = new ScaleGestureDetector(getContext(),
+                new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    @Override
+                    public boolean onScaleBegin(ScaleGestureDetector d) {
+                        scaling = true;
+                        return true;
+                    }
+
+                    @Override
+                    public void onScaleEnd(ScaleGestureDetector d) {
+                        scaling = false;
+                        // 缩放结束，补一次重绘让新级别的瓦片开始加载
+                        postInvalidate();
+                    }
+
+                    @Override
+                    public boolean onScale(ScaleGestureDetector d) {
+                        // 连续缩放：每帧的增量直接叠加到浮点 zoom 上，
+                        // 不再攒 1.35 倍才跳一档，手指跟手不顿挫
+                        float target = zoom + (float) Math.log(d.getScaleFactor()) / (float) Math.log(2);
+                        applyZoom(target, d.getFocusX(), d.getFocusY());
+                        return true;
+                    }
+                });
+    }
+
+    private float dp(float v) {
+        return v * getResources().getDisplayMetrics().density;
+    }
+
+    // ---------------- 对外 API ----------------
+
+    public void setOnPointListener(OnPointListener l) {
+        this.listener = l;
+    }
+
+    public void setOnViewListener(OnViewListener l) {
+        this.viewListener = l;
+        notifyViewChanged();
+    }
+
+    public void setDrawMode(boolean on) {
+        drawMode = on;
+    }
+
+    public void setSatellite(boolean on) {
+        satellite = on;
+        tiles.clear();
+        postInvalidate();
+    }
+
+    public boolean isSatellite() {
+        return satellite;
+    }
+
+    public List<Pt> getPoints() {
+        return new ArrayList<>(raw);
+    }
+
+    public float getZoom() {
+        return zoom;
+    }
+
+    /**
+     * 整条替换点集。自动矫正后回填用。
+     * 同时重建 GCJ-02 缓存，否则显示会和真实坐标差几百米。
+     */
+    public void setPoints(List<Pt> pts) {
+        raw.clear();
+        gcj.clear();
+        if (pts != null) {
+            for (Pt p : pts) {
+                raw.add(new Pt(p.lat, p.lon));
+                gcj.add(CoordShift.wgs2gcj(p.lat, p.lon));
+            }
+        }
+        invalidatePath();
+        notifyChanged();
+        postInvalidate();
+    }
+
+    public void clearPoints() {
+        raw.clear();
+        gcj.clear();
+        invalidatePath();
+        notifyChanged();
+        postInvalidate();
+    }
+
+    public void undoLast() {
+        if (!raw.isEmpty()) {
+            raw.remove(raw.size() - 1);
+            if (!gcj.isEmpty()) gcj.remove(gcj.size() - 1);
+            invalidatePath();
+            notifyChanged();
+            postInvalidate();
+        }
+    }
+
+    /** 从屏幕坐标反算经纬度并加点 */
+    private void addPointAt(float sx, float sy) {
+        int w = getWidth(), h = getHeight();
+        if (w <= 0 || h <= 0) return;
+
+        int rz = renderZ();
+        float s = scale();
+        double cx = lonToX(centerLon, rz);
+        double cy = latToY(centerLat, rz);
+        double left = cx - (w / 2.0) / s;
+        double top = cy - (h / 2.0) / s;
+
+        double gx = left + sx / s;
+        double gy = top + sy / s;
+
+        double gcjLon = xToLon(gx, rz);
+        double gcjLat = yToLat(gy, rz);
+
+        // 屏幕上是 GCJ-02（贴高德瓦片），存回 WGS-84
+        double[] wgs = CoordShift.gcj2wgs(gcjLat, gcjLon);
+
+        raw.add(new Pt(wgs[0], wgs[1]));
+        gcj.add(new double[]{gcjLat, gcjLon});
+        invalidatePath();
+        notifyChanged();
+        postInvalidate();
+    }
+
+    private void notifyChanged() {
+        if (listener != null) {
+            listener.onPointsChanged(raw.size(), totalMeters());
+        }
+    }
+
+    private void notifyViewChanged() {
+        if (viewListener != null) {
+            viewListener.onViewChanged(zoom, metersPerPixel());
+        }
+    }
+
+    /** 折线总长（米） */
+    public double totalMeters() {
+        double sum = 0;
+        for (int i = 1; i < raw.size(); i++) {
+            sum += dist(raw.get(i - 1), raw.get(i));
+        }
+        return sum;
+    }
+
+    private static double dist(Pt a, Pt b) {
+        double R = 6371000.0;
+        double dLat = Math.toRadians(b.lat - a.lat);
+        double dLon = Math.toRadians(b.lon - a.lon);
+        double h = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                + Math.cos(Math.toRadians(a.lat)) * Math.cos(Math.toRadians(b.lat))
+                * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return R * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+    }
+
+    /** 把视野移到某个点（搜索定位用） */
+    public void focusOn(double wgsLat, double wgsLon, int zoomLevel) {
+        double[] g = CoordShift.wgs2gcj(wgsLat, wgsLon);
+        centerLat = g[0];
+        centerLon = g[1];
+        zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoomLevel));
+        notifyViewChanged();
+        postInvalidate();
+    }
+
+    // ---------------- 缩放核心 ----------------
+
+    /** 渲染用的瓦片层级，不超过瓦片源上限 */
+    private int renderZ() {
+        return Math.min((int) Math.floor(zoom), MAX_TILE_Z);
+    }
+
+    /** zoom 相对渲染层级的放大倍数 */
+    private float scale() {
+        return (float) Math.pow(2, zoom - renderZ());
+    }
+
+    /** 当前每像素代表多少米 */
+    public double metersPerPixel() {
+        return 156543.03392 * Math.cos(Math.toRadians(centerLat)) / Math.pow(2, zoom);
+    }
+
+    /** 以屏幕点 (fx, fy) 为不动点改缩放 */
+    private void applyZoom(float target, float fx, float fy) {
+        target = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, target));
+        if (Math.abs(target - zoom) < 0.0005f) return;
+
+        int w = getWidth(), h = getHeight();
+        if (w <= 0 || h <= 0) {
+            zoom = target;
+            notifyViewChanged();
+            postInvalidate();
+            return;
+        }
+
+        int rz0 = renderZ();
+        float s0 = scale();
+        double cx0 = lonToX(centerLon, rz0);
+        double cy0 = latToY(centerLat, rz0);
+        double wx = cx0 + (fx - w / 2.0) / s0;
+        double wy = cy0 + (fy - h / 2.0) / s0;
+        double lonF = xToLon(wx, rz0);
+        double latF = yToLat(wy, rz0);
+
+        zoom = target;
+
+        int rz1 = renderZ();
+        float s1 = scale();
+        double cx1 = lonToX(lonF, rz1) - (fx - w / 2.0) / s1;
+        double cy1 = latToY(latF, rz1) - (fy - h / 2.0) / s1;
+        centerLon = xToLon(cx1, rz1);
+        centerLat = yToLat(cy1, rz1);
+
+        notifyViewChanged();
+        postInvalidate();
+    }
+
+    private void invalidatePath() {
+        cachedPath = null;
+        cacheCount = -1;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        boolean handled = scaleGesture.onTouchEvent(e);
+
+        // 缩放进行中就不把事件给 GestureDetector 了，
+        // 否则它的 onScroll 会和缩放抢，导致"双指缩放没反应"
+        if (!scaleGesture.isInProgress() && e.getPointerCount() == 1) {
+            handled |= gesture.onTouchEvent(e);
+        }
+        return handled || true;
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        int w = getWidth(), h = getHeight();
+        if (w <= 0 || h <= 0) return;
+
+        canvas.drawColor(0xFFE8EAED);
+
+        int rz = renderZ();
+        float s = scale();
+        double cx = lonToX(centerLon, rz);
+        double cy = latToY(centerLat, rz);
+        double left = cx - (w / 2.0) / s;
+        double top = cy - (h / 2.0) / s;
+        float tilePx = TILE * s;
+
+        int tx0 = (int) Math.floor(left / TILE);
+        int ty0 = (int) Math.floor(top / TILE);
+        int tx1 = (int) Math.floor((left + w / s) / TILE);
+        int ty1 = (int) Math.floor((top + h / s) / TILE);
+        int max = (int) Math.pow(2, rz);
+
+        for (int tx = tx0; tx <= tx1; tx++) {
+            for (int ty = ty0; ty <= ty1; ty++) {
+                if (ty < 0 || ty >= max) continue;
+                int wx = ((tx % max) + max) % max;
+                float dx = (float) ((tx * TILE - left) * s);
+                float dy = (float) ((ty * TILE - top) * s);
+
+                // 缩放/拖动过程中不发起新请求，只用已有的
+                boolean allowRequest = !scaling;
+
+                android.graphics.Bitmap bmp = tiles.peek(satellite, rz, wx, ty);
+                if (bmp == null && allowRequest) {
+                    bmp = tiles.get(satellite, rz, wx, ty);
+                }
+
+                if (bmp != null) {
+                    dstRect.set(dx, dy, dx + tilePx, dy + tilePx);
+                    canvas.drawBitmap(bmp, null, dstRect, pTile);
+                } else {
+                    // 父级回退：用上一级瓦片的对应四分之一，放大顶上
+                    android.graphics.Bitmap parent = tiles.peek(satellite, rz - 1, wx / 2, ty / 2);
+                    if (parent != null) {
+                        int qx = (wx % 2) * 128;
+                        int qy = (ty % 2) * 128;
+                        srcRect.set(qx, qy, qx + 128, qy + 128);
+                        dstRect.set(dx, dy, dx + tilePx, dy + tilePx);
+                        canvas.drawBitmap(parent, srcRect, dstRect, pTile);
+                    } else {
+                        canvas.drawRect(dx, dy, dx + tilePx, dy + tilePx, pEmpty);
+                        if (allowRequest) tiles.get(satellite, rz, wx, ty);
+                    }
+                }
+            }
+        }
+
+        // 线宽随缩放收细：放大看细节时线不糊住轨迹
+        float k = (float) Math.pow(0.72, zoom - 17f);
+        float strokeW = Math.max(2.2f, Math.min(10f, 6f * k));
+        pLine.setStrokeWidth(strokeW);
+        float dotR = Math.max(2.5f, Math.min(9f, 6f * k));
+
+        // 画已选点连线（带缓存）
+        if (gcj.size() >= 2) {
+            Path path = buildPath(left, top, s);
+            canvas.drawPath(path, pLine);
+        }
+
+        // 画点：首尾加大，中间按缩放收小；点数过多时抽稀避免糊成一片
+        int step = gcj.size() > 60 ? Math.max(1, gcj.size() / 40) : 1;
+        for (int i = 0; i < gcj.size(); i++) {
+            boolean isEnd = (i == 0 || i == gcj.size() - 1);
+            if (!isEnd && step > 1 && i % step != 0) continue;
+            double[] g = gcj.get(i);
+            float x = (float) ((lonToX(g[1], rz) - left) * s);
+            float y = (float) ((latToY(g[0], rz) - top) * s);
+            float r = isEnd ? Math.max(dotR * 1.6f, 7f) : dotR;
+            pDotEdge.setStrokeWidth(Math.max(1.5f, strokeW * 0.5f));
+            canvas.drawCircle(x, y, r, pDot);
+            canvas.drawCircle(x, y, r, pDotEdge);
+        }
+
+        drawScaleBar(canvas, w, h);
+    }
+
+    /** 轨迹 Path 缓存：只在点集或视野变化时重建 */
+    private Path buildPath(double left, double top, float s) {
+        if (cachedPath != null && cacheZoom == zoom
+                && cacheLat == centerLat && cacheLon == centerLon
+                && cacheCount == gcj.size()) {
+            return cachedPath;
+        }
+        int rz = renderZ();
+        Path path = new Path();
+        for (int i = 0; i < gcj.size(); i++) {
+            double[] g = gcj.get(i);
+            float x = (float) ((lonToX(g[1], rz) - left) * s);
+            float y = (float) ((latToY(g[0], rz) - top) * s);
+            if (i == 0) path.moveTo(x, y);
+            else path.lineTo(x, y);
+        }
+        cachedPath = path;
+        cacheZoom = zoom;
+        cacheLat = centerLat;
+        cacheLon = centerLon;
+        cacheCount = gcj.size();
+        return path;
+    }
+
+    /** 左下角比例尺，取 1/2/5×10ⁿ 刻度 */
+    private void drawScaleBar(Canvas c, int w, int h) {
+        double mpp = metersPerPixel();
+        if (mpp <= 0) return;
+
+        double nice = niceNumber(mpp * dp(96));
+        float barPx = (float) (nice / mpp);
+        if (barPx < dp(28)) return;
+
+        float left = dp(12);
+        float bottom = h - dp(12);
+        float top = bottom - dp(18);
+
+        RectF bg = new RectF(left - dp(5), top - dp(3), left + barPx + dp(7), bottom + dp(5));
+        c.drawRoundRect(bg, dp(4), dp(4), pScaleBg);
+
+        c.drawLine(left, bottom, left + barPx, bottom, pScaleLine);
+        c.drawLine(left, bottom, left, bottom - dp(4), pScaleLine);
+        c.drawLine(left + barPx, bottom, left + barPx, bottom - dp(4), pScaleLine);
+
+        String label = nice >= 1000
+                ? String.format("%.0f km", nice / 1000.0)
+                : String.format("%.0f m", nice);
+        c.drawText(label, left, top + dp(8), pScaleText);
+
+        // 右上角显示当前精度，放大到 19 级以上标出来是超采样
+        String z = String.format("z%.1f · %.2f m/px", zoom, mpp);
+        float tw = pScaleText.measureText(z);
+        RectF zb = new RectF(w - tw - dp(18), dp(8), w - dp(8), dp(8) + dp(18));
+        c.drawRoundRect(zb, dp(4), dp(4), pScaleBg);
+        c.drawText(z, w - tw - dp(13), dp(8) + dp(13), pScaleText);
+    }
+
+    private static double niceNumber(double v) {
+        if (v <= 0) return 1;
+        double exp = Math.floor(Math.log10(v));
+        double base = Math.pow(10, exp);
+        double n = v / base;
+        double nice;
+        if (n < 1.5) nice = 1;
+        else if (n < 3.5) nice = 2;
+        else if (n < 7.5) nice = 5;
+        else nice = 10;
+        return nice * base;
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        tiles.shutdown();
+    }
+
+    // ---------------- 瓦片数学 ----------------
+
+    private static double lonToX(double lon, int z) {
+        return (lon + 180.0) / 360.0 * TILE * Math.pow(2, z);
+    }
+
+    private static double latToY(double lat, int z) {
+        double r = Math.toRadians(lat);
+        double y = Math.log(Math.tan(r) + 1.0 / Math.cos(r));
+        return (1 - y / Math.PI) / 2.0 * TILE * Math.pow(2, z);
+    }
+
+    private static double xToLon(double x, int z) {
+        return x / (TILE * Math.pow(2, z)) * 360.0 - 180.0;
+    }
+
+    private static double yToLat(double y, int z) {
+        double n = Math.PI - 2.0 * Math.PI * y / (TILE * Math.pow(2, z));
+        return Math.toDegrees(Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))));
+    }
+}

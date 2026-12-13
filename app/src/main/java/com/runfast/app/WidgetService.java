@@ -1,0 +1,317 @@
+package com.runfast.app;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.provider.Settings;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+/**
+ * 悬浮窗：高德地图 + 实时轨迹 + 距离/配速 + 暂停/终止。
+ * 自身是前台服务，用来把进程优先级顶高，降低被系统回收的概率。
+ */
+public class WidgetService extends Service implements TrackCore.Listener {
+
+    public static boolean alive = false;
+
+    private static final String CHANNEL_ID = "float_channel";
+    private static final int NOTIF_ID = 2;
+
+    private WindowManager wm;
+    private View root;
+    private WindowManager.LayoutParams lp;
+    private RouteMapView map;
+    private boolean focusedOnce = false;
+    private TextView tvTitle, tvInfo, btnPause, btnStop;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+
+    @Override
+    public IBinder onBind(Intent intent) { return null; }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        alive = true;
+        startAsForeground();
+        TrackCore.get().addListener(this);
+        boolean resumed = TrackCore.get().resumeIfPossible();
+        ui.post(showFloating);
+        ui.postDelayed(refreshTask, 500);
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        return START_STICKY;
+    }
+
+    private void startAsForeground() {
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel ch = new NotificationChannel(CHANNEL_ID, getString(R.string.notif_channel_widget), NotificationManager.IMPORTANCE_LOW);
+            ch.setShowBadge(false);
+            nm.createNotificationChannel(ch);
+        }
+        Notification n;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            n = new Notification.Builder(this, CHANNEL_ID)
+                    .setContentTitle(getString(R.string.notif_widget_opened))
+                    .setContentText(getString(R.string.notif_widget_ready))
+                    .setSmallIcon(R.drawable.ic_launcher_foreground)
+                    .setOngoing(true)
+                    .setCategory(Notification.CATEGORY_SERVICE)
+                    .build();
+        } else {
+            n = new Notification.Builder(this)
+                    .setContentTitle(getString(R.string.notif_widget_opened))
+                    .setContentText(getString(R.string.notif_widget_ready))
+                    .setSmallIcon(R.drawable.ic_launcher_foreground)
+                    .setOngoing(true)
+                    .setCategory(Notification.CATEGORY_SERVICE)
+                    .build();
+        }
+        try {
+            // manifest 声明的是 dataSync，运行时必须一起传，
+        // 否则 Android 14+ 报 "does not have any types" 把服务清掉
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIF_ID, n,
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        } else {
+            startForeground(NOTIF_ID, n);
+        }
+        } catch (Throwable t) {
+            try { nm.notify(NOTIF_ID, n); } catch (Throwable ignored) { }
+        }
+    }
+
+    private final Runnable showFloating = new Runnable() {
+        @Override
+        public void run() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                    && !Settings.canDrawOverlays(WidgetService.this)) {
+                return;
+            }
+            if (root != null) return;
+            wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+
+            final int boxW = dp(246);
+
+            LinearLayout box = new LinearLayout(WidgetService.this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(dp(8), dp(6), dp(8), dp(9));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xF2FFFFFF);
+            bg.setCornerRadius(dp(14));
+            bg.setStroke(dp(1), 0x22000000);
+            box.setBackground(bg);
+
+            tvTitle = new TextView(WidgetService.this);
+            tvTitle.setText("路线 · 可拖动");
+            tvTitle.setTextColor(0xFF7A8290);
+            tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+            box.addView(tvTitle);
+
+            // 高德地图 + 轨迹
+            map = new RouteMapView(WidgetService.this);
+            LinearLayout.LayoutParams mapLp = new LinearLayout.LayoutParams(boxW, dp(126));
+            mapLp.topMargin = dp(4);
+            map.setLayoutParams(mapLp);
+            box.addView(map);
+
+            // 信息行
+            tvInfo = new TextView(WidgetService.this);
+            tvInfo.setText("0.00 公里 · --'--\" · 0.0 米/秒");
+            tvInfo.setTextColor(0xFF1B1F24);
+            tvInfo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            LinearLayout.LayoutParams infoLp = new LinearLayout.LayoutParams(boxW,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            infoLp.topMargin = dp(5);
+            tvInfo.setLayoutParams(infoLp);
+            box.addView(tvInfo);
+
+            // 按钮行
+            LinearLayout row = new LinearLayout(WidgetService.this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            btnPause = pill("暂停", 0xFF1F6FEB);
+            btnStop = pill("重置", 0xFFC0392B);
+            row.addView(btnPause);
+            row.addView(btnStop);
+            box.addView(row);
+
+            btnPause.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    TrackCore e = TrackCore.get();
+                    if (e.isRunning()) e.pause();
+                    else if (e.isPaused()) e.resume();
+                    refresh();
+                }
+            });
+            btnStop.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    // 重置 = 停止并立刻从起点重新跑
+                    boolean ok = TrackCore.get().restart();
+                    if (!ok) {
+                        Toast.makeText(WidgetService.this,
+                                "没有可用轨迹", Toast.LENGTH_SHORT).show();
+                    } else {
+                        focusedOnce = false;
+                    }
+                    refresh();
+                }
+            });
+
+            lp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                            ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                            : WindowManager.LayoutParams.TYPE_PHONE,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                    PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.TOP | Gravity.START;
+            lp.x = dp(8);
+            lp.y = dp(90);
+
+            tvTitle.setOnTouchListener(new View.OnTouchListener() {
+                float dx, dy;
+                int sx, sy;
+                @Override public boolean onTouch(View v, MotionEvent ev) {
+                    switch (ev.getAction()) {
+                        case MotionEvent.ACTION_DOWN:
+                            dx = ev.getRawX(); dy = ev.getRawY();
+                            sx = lp.x; sy = lp.y;
+                            return true;
+                        case MotionEvent.ACTION_MOVE:
+                            lp.x = sx + (int) (ev.getRawX() - dx);
+                            lp.y = sy + (int) (ev.getRawY() - dy);
+                            if (root != null && wm != null) wm.updateViewLayout(root, lp);
+                            return true;
+                    }
+                    return false;
+                }
+            });
+
+            try {
+                wm.addView(box, lp);
+                root = box;
+                // 等 View 拿到真实尺寸后再灌轨迹，避免 zoom 按默认值算
+                map.post(new Runnable() {
+                    @Override public void run() {
+                        if (map != null) {
+                            map.setTrack(TrackCore.get().getPoints(), TrackCore.get().getCumulative());
+        // 悬浮窗是独立的地图实例，主界面聚焦时它不会自动跟上
+        if (TrackCore.get().isRunning() || TrackCore.get().isPaused()) {
+            map.focusRoute();
+        }
+                            map.setProgress(TrackCore.get().getDistance(), TrackCore.get().getBearing());
+                        }
+                    }
+                });
+            } catch (Exception e) {
+                root = null;
+            }
+        }
+    };
+
+    private TextView pill(String text, int color) {
+        TextView t = new TextView(this);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        p.rightMargin = dp(8);
+        p.topMargin = dp(7);
+        t.setLayoutParams(p);
+        t.setText(text);
+        t.setTextColor(0xFFFFFFFF);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        t.setPadding(dp(16), dp(5), dp(16), dp(5));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(10));
+        t.setBackground(g);
+        return t;
+    }
+
+    private int dp(int v) {
+        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v,
+                getResources().getDisplayMetrics());
+    }
+
+    private final Runnable refreshTask = new Runnable() {
+        @Override public void run() {
+            refresh();
+            ui.postDelayed(this, 500);
+        }
+    };
+
+    private void refresh() {
+        try {
+            TrackCore e = TrackCore.get();
+            double dist = e.getDistance();
+            if (map != null) {
+                // 刚开始跑的那一帧，把悬浮窗地图也聚焦到路线
+                if (!focusedOnce && (e.isRunning() || e.isPaused())) {
+                    focusedOnce = true;
+                    map.focusRoute();
+                }
+                map.setProgress(dist, e.getBearing());
+            }
+            if (btnPause != null) btnPause.setText(e.isPaused() ? "继续" : "暂停");
+            if (tvInfo != null) {
+                double el = e.elapsedSec();
+                int m = (int) (el / 60), s = (int) (el % 60);
+                double sp = e.getCurSpeed();
+                String pace = sp > 0.2
+                        ? String.format("%d'%02d\"", (int) (1000 / sp / 60), (int) (1000 / sp % 60))
+                        : "--'--\"";
+                tvInfo.setText(String.format("%.2f 公里 · %s · %.1f 米/秒 · %02d:%02d",
+                        dist / 1000.0, pace, sp, m, s));
+            }
+        } catch (Exception ignored) { }
+    }
+
+    @Override
+    public void onTick(double distanceM, double elapsedSec, double speedMps,
+                       double progress01, double currentSpeedMps) {
+        // 由 refreshTask 统一刷新
+    }
+
+    @Override
+    public void onFinished() {
+        ui.post(new Runnable() {
+            @Override public void run() { refresh(); }
+        });
+    }
+
+    /** 用户从最近任务划掉时，不要停服务 */
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        super.onTaskRemoved(rootIntent);
+    }
+
+    @Override
+    public void onDestroy() {
+        alive = false;
+        ui.removeCallbacks(refreshTask);
+        if (root != null && wm != null) {
+            try { wm.removeView(root); } catch (Exception ignored) { }
+            root = null;
+        }
+        TrackCore.get().removeListener(this);
+        super.onDestroy();
+    }
+}

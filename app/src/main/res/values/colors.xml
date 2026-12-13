@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+
+    <!-- 现代运动风配色 -->
+    <color name="bg_page">#F4F6F9</color>
+    <color name="card_bg">#FFFFFF</color>
+    <color name="brand">#10B981</color>
+    <color name="brand_dark">#059669</color>
+    <color name="brand_light">#D1FAE5</color>
+    <color name="accent">#3B82F6</color>
+    <color name="text_primary">#111827</color>
+    <color name="text_secondary">#8B93A7</color>
+    <color name="text_hint">#B6BECC</color>
+    <color name="divider">#EEF1F5</color>
+    <color name="danger">#EF4444</color>
+    <color name="btn_disabled">#E5E9F0</color>
+    <!-- 路线模拟页配色 -->
+    <color name="teal_header">#A5E3E4</color>
+    <color name="teal_panel">#BCEAEA</color>
+    <color name="teal_deep">#17604F</color>
+    <color name="teal_deep_dark">#114B3E</color>
+    <color name="teal_ink">#0F4F52</color>
+    <color name="teal_red">#E0453F</color>
+</resources>

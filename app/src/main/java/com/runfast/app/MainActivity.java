@@ -1923,22 +1923,18 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
                 .show();
     }
 
-    /** 把结果说明 + 公益加速链接拼成一个可点击的 TextView（网址可直接点开） */
+    /** 检查更新结果弹窗：只显示结果本身，公益加速站已在按钮下方常驻 */
     private TextView updateMessageView(String head) {
         TextView tv = new TextView(this);
-        String text = head + "\n\n" + ACCEL_TIP;
-        tv.setText(text);
+        tv.setText(head);
         tv.setTextSize(14);
         tv.setTextColor(0xFF3A3A3A);
         int pad = (int) (20 * getResources().getDisplayMetrics().density);
         tv.setPadding(pad, pad / 2, pad, pad / 2);
-        try {
-            android.text.util.Linkify.addLinks(tv, android.text.util.Linkify.WEB_URLS);
-        } catch (Throwable ignored) { }
         return tv;
     }
 
-    /** 统一的检查更新提示弹窗：无论结果如何，都能看到公益加速服务 */
+    /** 统一的检查更新结果弹窗 */
     private void showUpdateResult(String title, String head,
                                   String positive, android.content.DialogInterface.OnClickListener onYes) {
         android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this)

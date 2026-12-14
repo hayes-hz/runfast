@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "updated": "2026-12-12",
+  "routes": [
+    {
+      "id": "inner400",
+      "name": "内圈400",
+      "file": "inner400.kml",
+      "meters": 419.4,
+      "points": 410,
+      "desc": "标准田径场内圈，最贴跑道"
+    },
+    {
+      "id": "outer466",
+      "name": "外沿466",
+      "file": "outer466.kml",
+      "meters": 468.9,
+      "points": 468,
+      "desc": "跑道外侧一圈，稍宽"
+    },
+    {
+      "id": "field654",
+      "name": "运动场654",
+      "file": "field654.kml",
+      "meters": 657.0,
+      "points": 653,
+      "desc": "绕整个运动场区域"
+    }
+  ]
+}

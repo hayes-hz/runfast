@@ -1,0 +1,132 @@
+%% Runfast UI 重构 —— View 字段与引擎协作类图
+%% 对应 docs/system_design.md §7.1
+
+classDiagram
+    direction TB
+
+    class MainActivity {
+        <<AppCompatActivity>>
+        -View pageRun
+        -View pageParams
+        -View pageRoute
+        -View pageMore
+        -View actionBar
+        -View tabRun
+        -View tabParams
+        -View tabDraw
+        -View tabMore
+        -ImageView iconRun
+        -ImageView iconParams
+        -ImageView iconDraw
+        -ImageView iconMore
+        -TextView labelRun
+        -TextView labelParams
+        -TextView labelDraw
+        -TextView labelMore
+        -TextView tvRules
+        -TextView tvRuleSummary
+        -TextView btnRuleExpand
+        -TextView btnAdvToggle
+        -TextView btnAdvReset
+        -View layoutAdvBody
+        -boolean rulesExpanded
+        -boolean advExpanded
+        -Button btnStart
+        -Button btnPause
+        -Button btnResume
+        -Button btnStop
+        -EditText kmlFilePath
+        -EditText inputSpeed
+        -EditText inputSpm
+        -EditText inputRepetitions
+        -EditText inputInterval
+        -EditText inputAltitude
+        -EditText inputAcceleration
+        -TextView kmlInfo
+        -TextView tvTrackCount
+        -TextView tvHelp
+        -TextView statusText
+        -LinearLayout historyList
+        -List~Track~ tracks
+        -Track currentTrack
+        -List~Point~ points
+        -List~Double~ cumulative
+        +void onCreate(Bundle)
+        +void onResume()
+        +void onPause()
+        +void onDestroy()
+        +void onActivityResult(int,int,Intent)
+        -void initAll(Bundle)
+        -void setupTabs()
+        -void selectTab(int idx)
+        -void initCollapsibles()
+        -void toggleRules()
+        -void applyRulesState()
+        -void toggleAdvanced()
+        -void applyAdvState()
+        -void resetAdvanced()
+        -void updateButtons()
+        -void loadDrawnByName(String)
+        -void switchTrack(Track)
+        -void loadDefaultKml()
+        -void processKmlFile(Uri)
+        -void refreshHistory()
+        -void fillHelp()
+        -void saveParams()
+        -void loadParams()
+    }
+
+    class Track {
+        +String name
+        +List~Point~ pts
+        +List~Double~ cum
+        +double total
+    }
+
+    class TrackCore {
+        <<singleton>>
+        +TrackCore get()
+        +boolean isRunning()
+        +boolean isPaused()
+        +void pause()
+        +void resume()
+        +void addListener(Listener)
+        +void removeListener(Listener)
+    }
+
+    class Params {
+        +int paceSec
+        +int stepSpm
+        +double targetKm
+        +int variationPct
+        +double intervalSec
+        +double altitude
+        +double accuracy
+        +int reps
+        +String trackName
+        +void save(Context)
+        +Params load(Context)
+    }
+
+    class RunLog {
+        +List~Entry~ recent(Context, int n)
+        +double totalKm(Context)
+    }
+
+    class RouteDrawActivity {
+        <<Activity>>
+        +Intent putExtra("route_name")
+    }
+
+    class KmlRepoActivity {
+        <<Activity>>
+        +Intent putExtra("kml_path")
+    }
+
+    MainActivity "1" --> "0..*" Track : tracks
+    MainActivity --> TrackCore : 状态源
+    MainActivity ..> Params : 读写参数
+    MainActivity ..> RunLog : 历史统计
+    MainActivity ..> RouteDrawActivity : startActivityForResult 9001
+    MainActivity ..> KmlRepoActivity : startActivityForResult 9002
+    TrackCore ..> MainActivity : Listener 回调

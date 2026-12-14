@@ -5,7 +5,24 @@
     <!-- 底部导航 -->
     <string name="tab_run">跑步</string>
     <string name="tab_settings">参数</string>
+    <string name="tab_route">路线</string>
     <string name="tab_more">更多</string>
+
+    <!-- 路线页 -->
+    <string name="title_route">路线</string>
+    <string name="route_hint">「绘制」进入画板；长按「绘制」可直接选已画好的路线。</string>
+
+    <!-- 折叠区 -->
+    <string name="rule_summary">最低配速 11\'00\" · 单次 ≥ 1.5 公里 · 步频 60–250 步/分</string>
+    <string name="btn_expand">展开</string>
+    <string name="btn_collapse">收起</string>
+    <string name="label_advanced">高级设置 ▸</string>
+    <string name="label_advanced_open">高级设置 ▾</string>
+    <string name="btn_reset_default">恢复默认</string>
+    <string name="label_repetitions">循环次数</string>
+    <string name="label_interval">间隔（秒）</string>
+    <string name="label_altitude">海拔（米）</string>
+    <string name="label_accuracy">定位精度（米）</string>
 
     <!-- 跑步页 -->
     <string name="label_distance">本次距离</string>

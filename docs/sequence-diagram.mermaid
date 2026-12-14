@@ -1,0 +1,62 @@
+%% Runfast UI 重构 —— 路线 tab 全链路时序图
+%% 对应 docs/system_design.md §7.2
+
+sequenceDiagram
+    autonumber
+    actor U as 用户
+    participant MA as MainActivity
+    participant ST as selectTab(int)
+    participant V as activity_fake_gps<br/>Views
+    participant RD as RouteDrawActivity
+    participant KR as KmlRepoActivity
+    participant SP as SharedPreferences<br/>drawn_routes
+
+    Note over U,V: 阶段一 —— 切到路线页
+    U->>MA: 点击 tab_draw
+    MA->>ST: selectTab(2)
+    ST->>V: page_run.setVisibility(GONE)
+    ST->>V: page_params.setVisibility(GONE)
+    ST->>V: page_route.setVisibility(VISIBLE)
+    ST->>V: page_more.setVisibility(GONE)
+    ST->>V: layout_action_bar.setVisibility(GONE)
+    ST->>V: icon_draw / label_draw 置 brand 色
+    ST->>V: 其余 icon/label 置 text_hint 色
+
+    Note over U,V: 阶段二 —— 进入绘制页
+    U->>MA: 点击 btn_draw_route
+    MA->>RD: startActivityForResult(9001)
+    U->>RD: 绘制并保存路线
+    RD-->>MA: onActivityResult(9001, RESULT_OK, {route_name})
+
+    Note over U,MA: 阶段三 —— 回填并跳回跑步页
+    MA->>MA: 判定 resultCode == RESULT_OK 且 data 非空
+    MA->>MA: loadDrawnByName(route_name)
+    MA->>SP: getString("list")
+    SP-->>MA: JSONArray 路线列表
+    MA->>MA: 倒序匹配 name，构建 Track（去闭合尾点、累加 cum/total）
+    MA->>MA: switchTrack(track)
+    MA->>V: track_map.setTrack(points, cumulative)
+    MA->>V: tv_track_count.setText("N 条路线")
+    MA->>MA: selectTab(0)
+    MA->>V: page_run.VISIBLE / page_route.GONE
+    MA->>V: layout_action_bar.VISIBLE
+    MA->>V: icon_run / label_run 置 brand 色
+    MA-->>U: toast("已加载「xxx」· N 米")
+
+    Note over U,MA: 阶段四 —— 路线库分支（9002）
+    U->>MA: 点击 btn_kml_repo
+    MA->>KR: startActivityForResult(9002)
+    KR-->>MA: onActivityResult(9002, OK, {kml_path, route_name})
+    MA->>MA: loadFromStream(FileInputStream(path), name)
+    MA->>V: kml_file_path.setText(name)
+    MA->>MA: selectTab(0)
+    MA-->>U: toast("已加载：name")
+
+    Note over U,MA: 阶段五 —— 本地选文件分支（GetContent launcher）
+    U->>MA: 点击 btn_browse
+    MA->>MA: getContent.launch("application/vnd.google-earth.kml+xml")
+    MA-->>MA: uri 回调（非 onActivityResult）
+    MA->>V: kml_file_path.setText(uri.toString())
+    MA->>MA: processKmlFile(uri)
+    MA->>V: kml_info.setText(点数 + 总距离)
+    MA->>V: tv_track_count.setText("N 条路线")

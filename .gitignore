@@ -13,3 +13,6 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# UI 重构基线备份（原始 activity_fake_gps.xml / MainActivity.java / strings.xml）
+.uibak/

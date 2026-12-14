@@ -79,10 +79,10 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
 
     private String appVer = "";
 
-    private View pageRun, pageParams, pageMore;
-    private View tabRun, tabParams, tabMore;
-    private ImageView iconRun, iconParams, iconMore;
-    private TextView labelRun, labelParams, labelMore;
+    private View pageRun, pageParams, pageRoute, pageMore;
+    private View tabRun, tabParams, tabDraw, tabMore;
+    private ImageView iconRun, iconParams, iconDraw, iconMore;
+    private TextView labelRun, labelParams, labelDraw, labelMore;
     private TextView tvVersionFull;
     private LinearLayout historyList;
     private TextView tvHistoryTotal;
@@ -93,6 +93,19 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
     /** 首页的实时步频。跑步时唯一能判断"摇得够不够"的现场反馈 */
     private TextView tvLiveSpm;
     private View badgeMore;
+    /** 固定操作栏容器：只在跑步页可见，切页时整体隐藏 */
+    private View actionBar;
+    /** 规则折叠区：摘要行 + 展开按钮 + 完整正文 */
+    private TextView tvRules;
+    private TextView tvRuleSummary;
+    private TextView btnRuleExpand;
+    /** 高级设置折叠区：折叠头 + 恢复默认 + 参数体 */
+    private TextView btnAdvToggle;
+    private TextView btnAdvReset;
+    private View layoutAdvBody;
+    /** 折叠状态，纯 UI 态，默认全收起 */
+    private boolean rulesExpanded = false;
+    private boolean advExpanded = false;
     private boolean updateChecked = false;
     private AlertDialog downloadDialog;
     private ProgressBar downloadBar;
@@ -264,24 +277,24 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
 
         pageRun = findViewById(R.id.page_run);
         pageParams = findViewById(R.id.page_params);
+        pageRoute = findViewById(R.id.page_route);
         pageMore = findViewById(R.id.page_more);
         tabRun = findViewById(R.id.tab_run);
         tabParams = findViewById(R.id.tab_params);
+        tabDraw = findViewById(R.id.tab_draw);
         tabMore = findViewById(R.id.tab_more);
 
-        // 「绘制」tab 不是页面，点了直接打开绘制页
-        android.view.View tabDraw = findViewById(R.id.tab_draw);
-        if (tabDraw != null) {
-            tabDraw.setOnClickListener(v -> startActivity(new Intent(MainActivity.this,
-                    com.runfast.app.draw.RouteDrawActivity.class)));
-        }
+        // 「路线」tab 现在是页面，不再是跳转（监听统一在 setupTabs() 里注册）
         iconRun = findViewById(R.id.icon_run);
         iconParams = findViewById(R.id.icon_params);
+        iconDraw = findViewById(R.id.icon_draw);
         iconMore = findViewById(R.id.icon_more);
         labelRun = findViewById(R.id.label_run);
         labelParams = findViewById(R.id.label_params);
+        labelDraw = findViewById(R.id.label_draw);
         labelMore = findViewById(R.id.label_more);
         badgeMore = findViewById(R.id.badge_more);
+        actionBar = findViewById(R.id.layout_action_bar);
         tvPaceHint = findViewById(R.id.tv_pace_hint);
         if (tvPaceHint != null) tvPaceHint.setOnClickListener(v -> askPace());
         if (inputSpeed != null) {
@@ -303,6 +316,13 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
         }
         tvTrackCount = findViewById(R.id.tv_track_count);
         tvHelp = findViewById(R.id.tv_help);
+        // 折叠区控件：规则摘要/展开、高级设置折叠头/恢复默认/参数体
+        tvRules = findViewById(R.id.tv_rules);
+        tvRuleSummary = findViewById(R.id.tv_rule_summary);
+        btnRuleExpand = findViewById(R.id.btn_rule_expand);
+        btnAdvToggle = findViewById(R.id.btn_adv_toggle);
+        btnAdvReset = findViewById(R.id.btn_adv_reset);
+        layoutAdvBody = findViewById(R.id.layout_adv_body);
         historyList = findViewById(R.id.history_list);
         tvHistoryTotal = findViewById(R.id.tv_history_total);
         tvVersionFull = findViewById(R.id.tv_version_full);
@@ -316,6 +336,7 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
         }
 
         setupTabs();
+        initCollapsibles();
         loadParams();
         requestNotificationsIfNeeded();
         fillHelp();
@@ -373,26 +394,89 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
     private void setupTabs() {
         tabRun.setOnClickListener(v -> selectTab(0));
         tabParams.setOnClickListener(v -> selectTab(1));
-        tabMore.setOnClickListener(v -> selectTab(2));
+        if (tabDraw != null) tabDraw.setOnClickListener(v -> selectTab(2));   // 「路线」页
+        tabMore.setOnClickListener(v -> selectTab(3));
         selectTab(0);
     }
 
+    /**
+     * 页面可见性唯一权威入口。
+     *
+     * 槽位约定（写死，无枚举）：0 → page_run，1 → page_params，
+     * 2 → page_route，3 → page_more。4 个既有调用点全部传 0，行为与改造前一致。
+     */
     private void selectTab(int idx) {
         if (pageRun == null) return;
         pageRun.setVisibility(idx == 0 ? View.VISIBLE : View.GONE);
         pageParams.setVisibility(idx == 1 ? View.VISIBLE : View.GONE);
-        pageMore.setVisibility(idx == 2 ? View.VISIBLE : View.GONE);
+        if (pageRoute != null) pageRoute.setVisibility(idx == 2 ? View.VISIBLE : View.GONE);
+        pageMore.setVisibility(idx == 3 ? View.VISIBLE : View.GONE);
+        // 固定操作栏只在跑步页出现，否则会浮在参数/路线/更多页底部盖住内容
+        if (actionBar != null) actionBar.setVisibility(idx == 0 ? View.VISIBLE : View.GONE);
 
         int on = ContextCompat.getColor(this, R.color.brand);
         int off = ContextCompat.getColor(this, R.color.text_hint);
 
-        iconRun.setColorFilter(idx == 0 ? on : off);
-        iconParams.setColorFilter(idx == 1 ? on : off);
-        iconMore.setColorFilter(idx == 2 ? on : off);
+        if (iconRun != null) iconRun.setColorFilter(idx == 0 ? on : off);
+        if (iconParams != null) iconParams.setColorFilter(idx == 1 ? on : off);
+        if (iconDraw != null) iconDraw.setColorFilter(idx == 2 ? on : off);
+        if (iconMore != null) iconMore.setColorFilter(idx == 3 ? on : off);
 
-        labelRun.setTextColor(idx == 0 ? on : off);
-        labelParams.setTextColor(idx == 1 ? on : off);
-        labelMore.setTextColor(idx == 2 ? on : off);
+        if (labelRun != null) labelRun.setTextColor(idx == 0 ? on : off);
+        if (labelParams != null) labelParams.setTextColor(idx == 1 ? on : off);
+        if (labelDraw != null) labelDraw.setTextColor(idx == 2 ? on : off);
+        if (labelMore != null) labelMore.setTextColor(idx == 3 ? on : off);
+    }
+
+    // ── 折叠区：规则摘要 / 高级设置 ──────────────────────────────
+
+    /** 折叠区初始化：只注册监听并套用默认状态，不改任何参数值 */
+    private void initCollapsibles() {
+        if (btnRuleExpand != null) btnRuleExpand.setOnClickListener(v -> toggleRules());
+        if (btnAdvToggle != null) btnAdvToggle.setOnClickListener(v -> toggleAdvanced());
+        if (btnAdvReset != null) btnAdvReset.setOnClickListener(v -> resetAdvanced());
+        applyRulesState();
+        applyAdvState();
+    }
+
+    private void toggleRules() {
+        rulesExpanded = !rulesExpanded;
+        applyRulesState();
+    }
+
+    private void applyRulesState() {
+        if (tvRules != null) tvRules.setVisibility(rulesExpanded ? View.VISIBLE : View.GONE);
+        if (tvRuleSummary != null) {
+            tvRuleSummary.setVisibility(rulesExpanded ? View.GONE : View.VISIBLE);
+        }
+        if (btnRuleExpand != null) {
+            btnRuleExpand.setText(rulesExpanded ? R.string.btn_collapse : R.string.btn_expand);
+        }
+    }
+
+    private void toggleAdvanced() {
+        advExpanded = !advExpanded;
+        applyAdvState();
+    }
+
+    private void applyAdvState() {
+        if (layoutAdvBody != null) {
+            layoutAdvBody.setVisibility(advExpanded ? View.VISIBLE : View.GONE);
+        }
+        if (btnAdvToggle != null) {
+            btnAdvToggle.setText(advExpanded
+                    ? R.string.label_advanced_open : R.string.label_advanced);
+        }
+    }
+
+    /** 高级设置恢复出厂：只重置 4 个隐藏参数，不动速度/步频/目标距离 */
+    private void resetAdvanced() {
+        if (inputRepetitions != null) inputRepetitions.setText("1");
+        if (inputInterval != null) inputInterval.setText("0.3");
+        if (inputAltitude != null) inputAltitude.setText("20");
+        if (inputAcceleration != null) inputAcceleration.setText("8");
+        saveParams();
+        toast("高级设置已恢复默认");
     }
 
     private static final String SP_PARAMS = "run_params";
@@ -1658,10 +1742,23 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
     private void updateButtons() {
         TrackCore e = TrackCore.get();
         boolean hasPath = points.size() >= 2;
-        btnStart.setEnabled(hasPath && !e.isRunning() && !e.isPaused());
-        btnPause.setEnabled(e.isRunning());
-        btnResume.setEnabled(e.isPaused());
-        btnStop.setEnabled(e.isRunning() || e.isPaused());
+        boolean running = e.isRunning();
+        boolean paused = e.isPaused();
+        boolean idle = !running && !paused;
+
+        // 状态驱动显隐：空闲只露「开始」，跑中露「暂停/终止」，暂停露「恢复/终止」。
+        // GONE 的按钮不参与 layout_weight 分配，剩余按钮自动均分整行宽度。
+        btnStart.setVisibility(idle ? View.VISIBLE : View.GONE);
+        btnPause.setVisibility(running ? View.VISIBLE : View.GONE);
+        btnResume.setVisibility(paused ? View.VISIBLE : View.GONE);
+        btnStop.setVisibility(idle ? View.GONE : View.VISIBLE);
+
+        // 使能态保持不变，仅 idle 时 start 还要看有没有路线
+        btnStart.setEnabled(hasPath && idle);
+        btnPause.setEnabled(running);
+        btnResume.setEnabled(paused);
+        btnStop.setEnabled(running || paused);
+
         btnFloat.setText(WidgetService.alive ? "关闭悬浮窗" : "开启悬浮窗");
     }
 
@@ -1985,7 +2082,7 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
     private void refreshHistory() {
         try {
             java.util.List<com.runfast.app.data.RunLog.Entry> list =
-                    com.runfast.app.data.RunLog.recent(this, 5);
+                    com.runfast.app.data.RunLog.recent(this, 2);
 
             double total = com.runfast.app.data.RunLog.totalKm(this);
             int count = com.runfast.app.data.RunLog.load(this).size();

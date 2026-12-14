@@ -23,7 +23,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * 悬浮窗：高德地图 + 实时轨迹 + 距离/配速 + 暂停/终止。
+ * 悬浮窗：距离/配速状态 + 开始模拟 + 暂停/继续 + 重置。不渲染地图。
  * 自身是前台服务，用来把进程优先级顶高，降低被系统回收的概率。
  */
 public class WidgetService extends Service implements TrackCore.Listener {
@@ -36,9 +36,8 @@ public class WidgetService extends Service implements TrackCore.Listener {
     private WindowManager wm;
     private View root;
     private WindowManager.LayoutParams lp;
-    private RouteMapView map;
-    private boolean focusedOnce = false;
-    private TextView tvTitle, tvInfo, btnPause, btnStop;
+    private TextView tvTitle, tvInfo, btnStart, btnPause, btnStop;
+    private LinearLayout rowActions;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     @Override
@@ -126,12 +125,21 @@ public class WidgetService extends Service implements TrackCore.Listener {
             tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
             box.addView(tvTitle);
 
-            // 高德地图 + 轨迹
-            map = new RouteMapView(WidgetService.this);
-            LinearLayout.LayoutParams mapLp = new LinearLayout.LayoutParams(boxW, dp(126));
-            mapLp.topMargin = dp(4);
-            map.setLayoutParams(mapLp);
-            box.addView(map);
+            // 开始模拟（替代原来的地图区）
+            btnStart = new TextView(WidgetService.this);
+            btnStart.setText("开始模拟");
+            btnStart.setTextColor(0xFFFFFFFF);
+            btnStart.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            btnStart.setGravity(Gravity.CENTER);
+            btnStart.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            LinearLayout.LayoutParams startLp = new LinearLayout.LayoutParams(boxW, dp(46));
+            startLp.topMargin = dp(5);
+            btnStart.setLayoutParams(startLp);
+            GradientDrawable startBg = new GradientDrawable();
+            startBg.setColor(0xFF1F6FEB);
+            startBg.setCornerRadius(dp(12));
+            btnStart.setBackground(startBg);
+            box.addView(btnStart);
 
             // 信息行
             tvInfo = new TextView(WidgetService.this);
@@ -145,14 +153,25 @@ public class WidgetService extends Service implements TrackCore.Listener {
             box.addView(tvInfo);
 
             // 按钮行
-            LinearLayout row = new LinearLayout(WidgetService.this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
+            rowActions = new LinearLayout(WidgetService.this);
+            rowActions.setOrientation(LinearLayout.HORIZONTAL);
             btnPause = pill("暂停", 0xFF1F6FEB);
             btnStop = pill("重置", 0xFFC0392B);
-            row.addView(btnPause);
-            row.addView(btnStop);
-            box.addView(row);
+            rowActions.addView(btnPause);
+            rowActions.addView(btnStop);
+            box.addView(rowActions);
 
+            btnStart.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    // 开始模拟 = 从起点重新跑一遍
+                    boolean ok = TrackCore.get().restart();
+                    if (!ok) {
+                        Toast.makeText(WidgetService.this,
+                                "没有可用轨迹", Toast.LENGTH_SHORT).show();
+                    }
+                    refresh();
+                }
+            });
             btnPause.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     TrackCore e = TrackCore.get();
@@ -168,8 +187,6 @@ public class WidgetService extends Service implements TrackCore.Listener {
                     if (!ok) {
                         Toast.makeText(WidgetService.this,
                                 "没有可用轨迹", Toast.LENGTH_SHORT).show();
-                    } else {
-                        focusedOnce = false;
                     }
                     refresh();
                 }
@@ -209,19 +226,7 @@ public class WidgetService extends Service implements TrackCore.Listener {
             try {
                 wm.addView(box, lp);
                 root = box;
-                // 等 View 拿到真实尺寸后再灌轨迹，避免 zoom 按默认值算
-                map.post(new Runnable() {
-                    @Override public void run() {
-                        if (map != null) {
-                            map.setTrack(TrackCore.get().getPoints(), TrackCore.get().getCumulative());
-        // 悬浮窗是独立的地图实例，主界面聚焦时它不会自动跟上
-        if (TrackCore.get().isRunning() || TrackCore.get().isPaused()) {
-            map.focusRoute();
-        }
-                            map.setProgress(TrackCore.get().getDistance(), TrackCore.get().getBearing());
-                        }
-                    }
-                });
+                refresh();
             } catch (Exception e) {
                 root = null;
             }
@@ -262,13 +267,13 @@ public class WidgetService extends Service implements TrackCore.Listener {
         try {
             TrackCore e = TrackCore.get();
             double dist = e.getDistance();
-            if (map != null) {
-                // 刚开始跑的那一帧，把悬浮窗地图也聚焦到路线
-                if (!focusedOnce && (e.isRunning() || e.isPaused())) {
-                    focusedOnce = true;
-                    map.focusRoute();
-                }
-                map.setProgress(dist, e.getBearing());
+            // 未开始时只留「开始模拟」，运行中只留「暂停/继续 + 重置」
+            boolean active = e.isRunning() || e.isPaused();
+            if (btnStart != null) {
+                btnStart.setVisibility(active ? View.GONE : View.VISIBLE);
+            }
+            if (rowActions != null) {
+                rowActions.setVisibility(active ? View.VISIBLE : View.GONE);
             }
             if (btnPause != null) btnPause.setText(e.isPaused() ? "继续" : "暂停");
             if (tvInfo != null) {

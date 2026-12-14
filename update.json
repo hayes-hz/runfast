@@ -1,10 +1,10 @@
 {
-  "versionCode": 101,
-  "versionName": "3.4.0",
-  "url": "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.0/Runfast-v3.4.0.apk",
+  "versionCode": 102,
+  "versionName": "3.4.1",
+  "url": "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.1/Runfast-v3.4.1.apk",
   "urls": [
-    "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.0/Runfast-v3.4.0.apk",
-    "https://github.com/huerz/runfast/releases/download/v3.4.0/Runfast-v3.4.0.apk"
+    "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.1/Runfast-v3.4.1.apk",
+    "https://github.com/huerz/runfast/releases/download/v3.4.1/Runfast-v3.4.1.apk"
   ],
-  "changelog": "1. 主界面从 3 个 tab 重组为 4 个：跑步、参数、路线、更多\n2. 新增路线页，轨迹文件与绘制入口集中于此\n3. 参数页瘦身，规则改摘要可展开，高级设置默认收起\n4. 跑步页新增固定操作栏，点开始无需滚动\n5. 历史记录折叠为 2 条，可展开"
+  "changelog": "1. 悬浮窗取消地图，改为「开始模拟」按钮，未开始时可直接在浮窗启动\n2. 浮窗按状态切换：未开始只显示开始模拟，运行中只显示暂停/继续 + 重置\n3. 浮窗不再加载瓦片地图，后台更省电"
 }

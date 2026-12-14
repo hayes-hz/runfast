@@ -101,9 +101,9 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
 
     /** 内置更新源，按顺序尝试：raw（实时无缓存）→ Pages → jsDelivr */
     private static final String[] DEFAULT_UPDATE_SOURCES = new String[]{
-            "https://huerz.github.io/runfast-personal/update.json",
-            "https://raw.githubusercontent.com/huerz/runfast-personal/main/update.json",
-            "https://fastly.jsdelivr.net/gh/huerz/runfast-personal@main/update.json"
+            "https://raw.githubusercontent.com/huerz/runfast/main/update.json",
+            "https://huerz.github.io/runfast/update.json",
+            "https://fastly.jsdelivr.net/gh/huerz/runfast@main/update.json"
     };
     private final Handler ui = new Handler(Looper.getMainLooper());
 
@@ -246,7 +246,7 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
             repoUrl.setOnClickListener(v -> {
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW,
-                            Uri.parse("https://github.com/huerz/runfast-personal")));
+                            Uri.parse("https://github.com/huerz/runfast")));
                 } catch (Throwable ignored) { }
             });
         }
@@ -1699,7 +1699,7 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
     }
 
     private void showInvite() {
-        final String home = "https://gcore.jsdelivr.net/gh/huerz/runfast-personal@main/Runfast-latest.apk";
+        final String home = "https://github.com/huerz/runfast/releases/download/history-20261213/Runfast-v3.2.2.apk";
         try {
             LinearLayout box = new LinearLayout(this);
             box.setOrientation(LinearLayout.VERTICAL);

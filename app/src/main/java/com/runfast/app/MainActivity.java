@@ -120,6 +120,14 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
             "https://raw.githubusercontent.com/huerz/runfast/main/update.json",
             "https://huerz.github.io/runfast/update.json"
     };
+    /** 检查更新时展示的公益加速服务：Releases 下载慢时手动复制地址到浏览器打开 */
+    private static final String ACCEL_TIP =
+            "可以使用下面的公益加速服务（打开后粘贴 GitHub 下载链接）：\n\n"
+            + "https://github.akams.cn/\n"
+            + "https://ghfile.geekertao.top/\n"
+            + "https://github.dpik.top/\n"
+            + "https://gh.dpik.top/";
+
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     private final ActivityResultLauncher<String> getContent = registerForActivityResult(
@@ -1907,6 +1915,31 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
                 .show();
     }
 
+    /** 把结果说明 + 公益加速链接拼成一个可点击的 TextView（网址可直接点开） */
+    private TextView updateMessageView(String head) {
+        TextView tv = new TextView(this);
+        String text = head + "\n\n" + ACCEL_TIP;
+        tv.setText(text);
+        tv.setTextSize(14);
+        tv.setTextColor(0xFF3A3A3A);
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        tv.setPadding(pad, pad / 2, pad, pad / 2);
+        try {
+            android.text.util.Linkify.addLinks(tv, android.text.util.Linkify.WEB_URLS);
+        } catch (Throwable ignored) { }
+        return tv;
+    }
+
+    /** 统一的检查更新提示弹窗：无论结果如何，都能看到公益加速服务 */
+    private void showUpdateResult(String title, String head,
+                                  String positive, android.content.DialogInterface.OnClickListener onYes) {
+        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(updateMessageView(head));
+        if (positive != null) b.setPositiveButton(positive, onYes);
+        b.setNegativeButton("关闭", null).show();
+    }
+
     private void doCheck(final String[] urls) {
         toast("正在检查更新…");
         final int localCode = VersionGate.localVersionCode(this);
@@ -1916,28 +1949,24 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
                     @Override
                     public void onResult(com.runfast.app.net.UpdateManifest m, String error) {
                         if (error != null) {
-                            toast("检查失败：" + error);
+                            showUpdateResult("检查失败", "检查失败：" + error, null, null);
                             return;
                         }
                         if (m == null) {
-                            toast("服务器返回的内容无法解析");
+                            showUpdateResult("检查更新", "服务器返回的内容无法解析", null, null);
                             return;
                         }
                         if (!m.newerThan(localCode)) {
-                            toast("已是最新版本（版本号 " + localCode + "）");
+                            showUpdateResult("检查更新", "已是最新版本（版本号 " + localCode + "）",
+                                    null, null);
                             return;
                         }
 
                         String msg = (m.changelog == null || m.changelog.isEmpty())
                                 ? "是否下载并安装？" : m.changelog;
 
-                        new AlertDialog.Builder(MainActivity.this)
-                                .setTitle("发现新版本 " + m.versionName)
-                                .setMessage(msg)
-                                .setPositiveButton("下载安装",
-                                        (d, w) -> doDownload(m.downloadUrls, m.versionCode))
-                                .setNegativeButton("取消", null)
-                                .show();
+                        showUpdateResult("发现新版本 " + m.versionName, msg, "下载安装",
+                                (d, w) -> doDownload(m.downloadUrls, m.versionCode));
                     }
                 });
     }

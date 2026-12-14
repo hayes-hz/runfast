@@ -1,11 +1,11 @@
 {
-  "versionCode": 105,
-  "versionName": "3.4.3.105",
-  "url": "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.3.105/Runfast-v3.4.3.105.apk",
+  "versionCode": 106,
+  "versionName": "3.4.3.106",
+  "url": "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.3.106/Runfast-v3.4.3.106.apk",
   "urls": [
-    "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.3.105/Runfast-v3.4.3.105.apk",
-    "https://ghproxy.net/https://github.com/huerz/runfast/releases/download/v3.4.3.105/Runfast-v3.4.3.105.apk",
-    "https://github.com/huerz/runfast/releases/download/v3.4.3.105/Runfast-v3.4.3.105.apk"
+    "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.3.106/Runfast-v3.4.3.106.apk",
+    "https://ghproxy.net/https://github.com/huerz/runfast/releases/download/v3.4.3.106/Runfast-v3.4.3.106.apk",
+    "https://github.com/huerz/runfast/releases/download/v3.4.3.106/Runfast-v3.4.3.106.apk"
   ],
-  "changelog": "1. 检查更新弹窗去掉与常驻块重复的加速站链接\n2. 检查更新页常驻 4 个公益加速下载站（网址可直接点击）\n3. 使用说明移回参数设置页\n4. 更新源国内镜像优先，下载地址多源自动切换"
+  "changelog": "1. 绘制路线线段加粗，随屏幕密度缩放，放大时不再变细\n2. 修复双指缩放地图时的画面闪烁：缩放期间锁定瓦片层级，跨级不再闪灰块\n3. 瓦片父级多级回退，切级时先用已缓存瓦片顶上"
 }

@@ -89,8 +89,10 @@ public class DrawMapView extends View {
     private boolean satellite = true;
     private boolean drawMode = true;
 
-    /** 双指缩放进行中：暂停新瓦片请求，避免线程池被塞爆导致掉帧 */
+    /** 双指缩放进行中 */
     private boolean scaling = false;
+    /** 缩放期间锁定的瓦片层级：避免 renderZ() 跨级跳变造成画面闪跳 */
+    private int scalingLockZ = -1;
 
     private final Rect srcRect = new Rect();
     private final RectF dstRect = new RectF();
@@ -170,12 +172,16 @@ public class DrawMapView extends View {
                     @Override
                     public boolean onScaleBegin(ScaleGestureDetector d) {
                         scaling = true;
+                        // 锁定起始层级：缩放全程用同一级瓦片平滑缩放，
+                        // 不在跨级瞬间换成一整屏未加载的新瓦片（那是闪烁来源）
+                        scalingLockZ = renderZ();
                         return true;
                     }
 
                     @Override
                     public void onScaleEnd(ScaleGestureDetector d) {
                         scaling = false;
+                        scalingLockZ = -1;
                         // 缩放结束，补一次重绘让新级别的瓦片开始加载
                         postInvalidate();
                     }
@@ -340,9 +346,14 @@ public class DrawMapView extends View {
         return Math.min((int) Math.floor(zoom), MAX_TILE_Z);
     }
 
-    /** zoom 相对渲染层级的放大倍数 */
+    /** 实际绘制层级：缩放期间用锁定的层级，避免跨级瞬间整屏换瓦片 */
+    private int drawZ() {
+        return scalingLockZ >= 0 ? scalingLockZ : renderZ();
+    }
+
+    /** zoom 相对绘制层级的放大倍数 */
     private float scale() {
-        return (float) Math.pow(2, zoom - renderZ());
+        return (float) Math.pow(2, zoom - drawZ());
     }
 
     /** 当前每像素代表多少米 */
@@ -363,7 +374,7 @@ public class DrawMapView extends View {
             return;
         }
 
-        int rz0 = renderZ();
+        int rz0 = drawZ();
         float s0 = scale();
         double cx0 = lonToX(centerLon, rz0);
         double cy0 = latToY(centerLat, rz0);
@@ -374,7 +385,7 @@ public class DrawMapView extends View {
 
         zoom = target;
 
-        int rz1 = renderZ();
+        int rz1 = drawZ();
         float s1 = scale();
         double cx1 = lonToX(lonF, rz1) - (fx - w / 2.0) / s1;
         double cy1 = latToY(latF, rz1) - (fy - h / 2.0) / s1;
@@ -410,7 +421,7 @@ public class DrawMapView extends View {
 
         canvas.drawColor(0xFFE8EAED);
 
-        int rz = renderZ();
+        int rz = drawZ();
         float s = scale();
         double cx = lonToX(centerLon, rz);
         double cy = latToY(centerLat, rz);
@@ -431,11 +442,10 @@ public class DrawMapView extends View {
                 float dx = (float) ((tx * TILE - left) * s);
                 float dy = (float) ((ty * TILE - top) * s);
 
-                // 缩放/拖动过程中不发起新请求，只用已有的
-                boolean allowRequest = !scaling;
-
+                // 缩放期间用锁定层级取瓦片：跨级不会换整屏瓦片，
+                // 请求量仍受控，可以正常补瓦片，避免灰块闪现
                 android.graphics.Bitmap bmp = tiles.peek(satellite, rz, wx, ty);
-                if (bmp == null && allowRequest) {
+                if (bmp == null) {
                     bmp = tiles.get(satellite, rz, wx, ty);
                 }
 
@@ -443,27 +453,35 @@ public class DrawMapView extends View {
                     dstRect.set(dx, dy, dx + tilePx, dy + tilePx);
                     canvas.drawBitmap(bmp, null, dstRect, pTile);
                 } else {
-                    // 父级回退：用上一级瓦片的对应四分之一，放大顶上
-                    android.graphics.Bitmap parent = tiles.peek(satellite, rz - 1, wx / 2, ty / 2);
+                    // 父级回退：逐级往上找已缓存的瓦片，取其对应 1/2^n 放大顶上。
+                    // 回退到有瓦片为止，避免每次跨级先闪一屏灰块
+                    android.graphics.Bitmap parent = null;
+                    int div = 2, sub = 128;
+                    for (int back = 1; back <= 3 && rz - back >= 0; back++) {
+                        parent = tiles.peek(satellite, rz - back, wx / div, ty / div);
+                        if (parent != null) break;
+                        div *= 2;
+                        sub /= 2;
+                    }
                     if (parent != null) {
-                        int qx = (wx % 2) * 128;
-                        int qy = (ty % 2) * 128;
-                        srcRect.set(qx, qy, qx + 128, qy + 128);
+                        int qx = (wx % div) * sub;
+                        int qy = (ty % div) * sub;
+                        srcRect.set(qx, qy, qx + sub, qy + sub);
                         dstRect.set(dx, dy, dx + tilePx, dy + tilePx);
                         canvas.drawBitmap(parent, srcRect, dstRect, pTile);
                     } else {
                         canvas.drawRect(dx, dy, dx + tilePx, dy + tilePx, pEmpty);
-                        if (allowRequest) tiles.get(satellite, rz, wx, ty);
+                        tiles.get(satellite, rz, wx, ty);
                     }
                 }
             }
         }
 
-        // 线宽随缩放收细：放大看细节时线不糊住轨迹
-        float k = (float) Math.pow(0.72, zoom - 17f);
-        float strokeW = Math.max(2.2f, Math.min(10f, 6f * k));
+        // 线宽随屏幕密度缩放，并随放大逐渐加粗（原来放大反而收细，画路线时太细看不清）
+        float k = (float) Math.pow(1.15, zoom - 17f);
+        float strokeW = dp(Math.max(3.2f, Math.min(9f, 4.6f * k)));
         pLine.setStrokeWidth(strokeW);
-        float dotR = Math.max(2.5f, Math.min(9f, 6f * k));
+        float dotR = dp(Math.max(3f, Math.min(11f, 5f * k)));
 
         // 画已选点连线（带缓存）
         if (gcj.size() >= 2) {
@@ -479,7 +497,7 @@ public class DrawMapView extends View {
             double[] g = gcj.get(i);
             float x = (float) ((lonToX(g[1], rz) - left) * s);
             float y = (float) ((latToY(g[0], rz) - top) * s);
-            float r = isEnd ? Math.max(dotR * 1.6f, 7f) : dotR;
+            float r = isEnd ? Math.max(dotR * 1.6f, dp(7f)) : dotR;
             pDotEdge.setStrokeWidth(Math.max(1.5f, strokeW * 0.5f));
             canvas.drawCircle(x, y, r, pDot);
             canvas.drawCircle(x, y, r, pDotEdge);
@@ -495,7 +513,7 @@ public class DrawMapView extends View {
                 && cacheCount == gcj.size()) {
             return cachedPath;
         }
-        int rz = renderZ();
+        int rz = drawZ();
         Path path = new Path();
         for (int i = 0; i < gcj.size(); i++) {
             double[] g = gcj.get(i);

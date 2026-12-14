@@ -647,8 +647,9 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
      *   参数页那行回答"我填的参数自洽吗"（看目标步频）
      *   首页这行回答"我现在摇得够不够"（看实测步频，且速度可能是 App 注入的）
      *
-     * 判定用实测步频和当前注入速度反推步幅——这正是系统判异常的依据。
+     * 判定只看实测步频是否落在学校区间 60-250 步/分：这是学校唯一卡的门槛。
      * 用户填的 76 不算数，传感器真计入多少才算数。
+     * 步幅自洽性（配速与步频是否脱钩）留给参数页那行，不在这儿报警。
      */
     private void updateLiveSpm() {
         if (tvLiveSpm == null) return;
@@ -659,36 +660,27 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
             return;
         }
         int live = mon.getCadence();
-        int target = getSpm();
         if (live <= 0) {
             tvLiveSpm.setText(R.string.live_spm_idle);
             tvLiveSpm.setTextColor(0xFF8A8F98);
             return;
         }
 
-        // 用实测步频算真实步幅：系统就是这么判的
-        int paceSec = getPaceSec();
+        // 只看学校步频区间：60-250。落区间内就是通过，与配速、步幅无关
+        int lo = com.runfast.app.data.Params.RULE_SPM_MIN;
+        int hi = com.runfast.app.data.Params.RULE_SPM_MAX;
         String verdict;
-        int color;
-        if (paceSec > 0) {
-            double stride = (1000.0 / paceSec) / (live / 60.0);
-            if (stride > com.runfast.app.data.Params.STRIDE_MAX_M) {
-                verdict = String.format("步幅 %.2f 米偏大，会被判异常", stride);
-                color = 0xFFD9534F;
-            } else if (stride < com.runfast.app.data.Params.STRIDE_MIN_M) {
-                verdict = String.format("步幅 %.2f 米偏小", stride);
-                color = 0xFFD9534F;
-            } else {
-                verdict = String.format("步幅 %.2f 米正常", stride);
-                color = strideColorOk();
-            }
+        int color = strideColorOk();
+        if (live < lo) {
+            verdict = getString(R.string.live_spm_low, lo, hi);
+            color = 0xFFD9534F;
+        } else if (live > hi) {
+            verdict = getString(R.string.live_spm_high, lo, hi);
+            color = 0xFFD9534F;
         } else {
-            verdict = "正常";
-            color = strideColorOk();
+            verdict = getString(R.string.live_spm_ok, lo, hi);
         }
-        tvLiveSpm.setText(target > 0
-                ? getString(R.string.live_spm_target_fmt, live, target, verdict)
-                : getString(R.string.live_spm_fmt, live, verdict));
+        tvLiveSpm.setText(getString(R.string.live_spm_fmt, live, verdict));
         tvLiveSpm.setTextColor(color);
     }
 

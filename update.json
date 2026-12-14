@@ -1,11 +1,11 @@
 {
-  "versionCode": 106,
-  "versionName": "3.4.3.106",
-  "url": "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.3.106/Runfast-v3.4.3.106.apk",
+  "versionCode": 107,
+  "versionName": "3.4.3.107",
+  "url": "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.3.107/Runfast-v3.4.3.107.apk",
   "urls": [
-    "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.3.106/Runfast-v3.4.3.106.apk",
-    "https://ghproxy.net/https://github.com/huerz/runfast/releases/download/v3.4.3.106/Runfast-v3.4.3.106.apk",
-    "https://github.com/huerz/runfast/releases/download/v3.4.3.106/Runfast-v3.4.3.106.apk"
+    "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.3.107/Runfast-v3.4.3.107.apk",
+    "https://ghproxy.net/https://github.com/huerz/runfast/releases/download/v3.4.3.107/Runfast-v3.4.3.107.apk",
+    "https://github.com/huerz/runfast/releases/download/v3.4.3.107/Runfast-v3.4.3.107.apk"
   ],
-  "changelog": "1. 绘制路线线段加粗，随屏幕密度缩放，放大时不再变细\n2. 修复双指缩放地图时的画面闪烁：缩放期间锁定瓦片层级，跨级不再闪灰块\n3. 瓦片父级多级回退，切级时先用已缓存瓦片顶上"
+  "changelog": "1. 首页实时步频改为按学校区间 60-250 判定：区间内显示「符合要求」，低于或高于则标红提示\n2. 实时步频不再用配速反推步幅报警，正常步频不会因为配速快被误判成红色\n3. 配速与步频是否脱钩的提醒保留在参数页的步幅校验里"
 }

@@ -43,9 +43,9 @@ public class KmlRepoActivity extends Activity {
     /** 源：每一层是「同一份文件的多个镜像」 */
     private static final String[][] BASES = {
             {
-                    "https://huerz.github.io/runfast-personal/kml/",
-                    "https://gcore.jsdelivr.net/gh/huerz/runfast-personal@main/kml/",
-                    "https://raw.githubusercontent.com/huerz/runfast-personal/main/kml/",
+                    "https://raw.githubusercontent.com/huerz/runfast/main/kml/",
+                    "https://huerz.github.io/runfast/kml/",
+                    "https://gcore.jsdelivr.net/gh/huerz/runfast@main/kml/",
             },
     };
 

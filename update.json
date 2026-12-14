@@ -1,11 +1,11 @@
 {
-  "versionCode": 103,
-  "versionName": "3.4.2",
-  "url": "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.2/Runfast-v3.4.2.apk",
+  "versionCode": 104,
+  "versionName": "3.4.3.104",
+  "url": "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.3.104/Runfast-v3.4.3.104.apk",
   "urls": [
-    "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.2/Runfast-v3.4.2.apk",
-    "https://ghproxy.net/https://github.com/huerz/runfast/releases/download/v3.4.2/Runfast-v3.4.2.apk",
-    "https://github.com/huerz/runfast/releases/download/v3.4.2/Runfast-v3.4.2.apk"
+    "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.3.104/Runfast-v3.4.3.104.apk",
+    "https://ghproxy.net/https://github.com/huerz/runfast/releases/download/v3.4.3.104/Runfast-v3.4.3.104.apk",
+    "https://github.com/huerz/runfast/releases/download/v3.4.3.104/Runfast-v3.4.3.104.apk"
   ],
-  "changelog": "1. 更新源改为国内镜像优先，解决部分地区检测不到更新\n2. 下载地址新增 gh-proxy、ghproxy 两个国内镜像，失败自动切换\n3. 悬浮窗沿用 3.4.1：取消地图，改为「开始模拟」按钮"
+  "changelog": "1. 检查更新页常驻 4 个公益加速下载站（网址可直接点击）\n2. 使用说明移回参数设置页\n3. 更新源国内镜像优先，下载地址多源自动切换\n4. 版本号改为四段式 3.4.3.104"
 }

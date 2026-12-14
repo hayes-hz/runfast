@@ -1066,7 +1066,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="https://github.com/huerz/runfast-personal"
+                        android:text="https://github.com/huerz/runfast"
                         android:textColor="@color/brand"
                         android:textSize="11sp" />
 

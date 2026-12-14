@@ -88,6 +88,7 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
     private TextView tvHistoryTotal;
     private TextView tvTrackCount;
     private TextView tvHelp;
+    private TextView tvAccelSites;
     private TextView tvPaceHint;
     private TextView tvStrideHint;
     /** 首页的实时步频。跑步时唯一能判断"摇得够不够"的现场反馈 */
@@ -326,6 +327,13 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
         }
         tvTrackCount = findViewById(R.id.tv_track_count);
         tvHelp = findViewById(R.id.tv_help);
+        tvAccelSites = findViewById(R.id.tv_accel_sites);
+        if (tvAccelSites != null) {
+            tvAccelSites.setText(ACCEL_TIP);
+            try {
+                android.text.util.Linkify.addLinks(tvAccelSites, android.text.util.Linkify.WEB_URLS);
+            } catch (Throwable ignored) { }
+        }
         // 折叠区控件：规则摘要/展开、高级设置折叠头/恢复默认/参数体
         tvRules = findViewById(R.id.tv_rules);
         tvRuleSummary = findViewById(R.id.tv_rule_summary);

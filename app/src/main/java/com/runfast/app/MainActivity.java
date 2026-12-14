@@ -620,7 +620,7 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
         if (updateChecked) return;
         updateChecked = true;
         try {
-            VersionGate.check(this, DEFAULT_UPDATE_SOURCES, new VersionGate.Callback() {
+            VersionGate.check(this, getUpdateSources(), new VersionGate.Callback() {
                 @Override
                 public void onChecked(final VersionGate.Info info, int localCode, String error) {
                     if (error != null || info == null) return;
@@ -1775,16 +1775,18 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
 
     // ---------------- 联网更新 ----------------
 
-    private void checkUpdate() {
-        SharedPreferences sp = getSharedPreferences("fr", MODE_PRIVATE);
-        String custom = sp.getString("update_url", "");
-        String[] urls;
+    /** 更新源：用户在「更多」里改过就用改过的，否则用内置 */
+    private String[] getUpdateSources() {
+        String custom = getSharedPreferences("fr", MODE_PRIVATE)
+                .getString("update_url", "");
         if (custom == null || custom.trim().isEmpty()) {
-            urls = DEFAULT_UPDATE_SOURCES;
-        } else {
-            urls = new String[]{custom.trim()};
+            return DEFAULT_UPDATE_SOURCES;
         }
-        doCheck(urls);
+        return new String[]{custom.trim()};
+    }
+
+    private void checkUpdate() {
+        doCheck(getUpdateSources());
     }
 
     private void askUpdateUrl(String tip) {

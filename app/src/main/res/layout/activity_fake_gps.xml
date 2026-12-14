@@ -854,6 +854,34 @@
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
+
+                <!-- 使用说明（从更多页移回参数页） -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/card_bg"
+                    android:elevation="6dp"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/label_how_to"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tv_help"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:lineSpacingExtra="5dp"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+                </LinearLayout>
             </LinearLayout>
         </ScrollView>
 
@@ -1088,6 +1116,19 @@
                         android:textColor="@color/text_primary"
                         android:textSize="15sp" />
 
+                    <!-- 公益加速下载站：常驻显示，网址可点击 -->
+                    <TextView
+                        android:id="@+id/tv_accel_sites"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/info_bg"
+                        android:lineSpacingExtra="3dp"
+                        android:padding="10dp"
+                        android:textColor="@color/brand_dark"
+                        android:textIsSelectable="true"
+                        android:textSize="12sp" />
+
                     <androidx.appcompat.widget.AppCompatButton
                         android:id="@+id/btn_step_vib"
                         android:layout_width="match_parent"
@@ -1143,34 +1184,6 @@
                         android:textAllCaps="false"
                         android:textColor="@color/text_primary"
                         android:textSize="15sp" />
-                </LinearLayout>
-
-                <!-- 使用说明（整卡从参数页迁入） -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/card_bg"
-                    android:elevation="6dp"
-                    android:orientation="vertical"
-                    android:padding="16dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/label_how_to"
-                        android:textColor="@color/text_primary"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tv_help"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:lineSpacingExtra="5dp"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="12sp" />
                 </LinearLayout>
 
                 <LinearLayout

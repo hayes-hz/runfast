@@ -112,11 +112,13 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
     private TextView downloadText;
     private long downloadShowAt = 0;
 
-    /** 内置更新源，按顺序尝试：raw（实时无缓存）→ Pages → jsDelivr */
+    /** 内置更新源，按顺序尝试：国内镜像 → jsDelivr → raw（实时无缓存）→ Pages */
     private static final String[] DEFAULT_UPDATE_SOURCES = new String[]{
+            "https://gh-proxy.com/https://raw.githubusercontent.com/huerz/runfast/main/update.json",
+            "https://fastly.jsdelivr.net/gh/huerz/runfast@main/update.json",
+            "https://ghproxy.net/https://raw.githubusercontent.com/huerz/runfast/main/update.json",
             "https://raw.githubusercontent.com/huerz/runfast/main/update.json",
-            "https://huerz.github.io/runfast/update.json",
-            "https://fastly.jsdelivr.net/gh/huerz/runfast@main/update.json"
+            "https://huerz.github.io/runfast/update.json"
     };
     private final Handler ui = new Handler(Looper.getMainLooper());
 

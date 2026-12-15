@@ -57,6 +57,14 @@ public final class StepMonitor {
 
     private StepMonitor() { }
 
+    /** 一个候选步。counted 标记对齐 step-detector.js：同一个候选只允许被计一次 */
+    private static final class Candidate {
+        final long timestamp;
+        boolean counted = false;
+
+        Candidate(long timestamp) { this.timestamp = timestamp; }
+    }
+
     // ---- 状态 ----
     private SensorManager sensorMgr;
     private Sensor accel;
@@ -64,7 +72,7 @@ public final class StepMonitor {
 
     private Double gravity = null;          // null 表示还没初始化的基线
     private boolean armed = true;
-    private final List<Long> candidates = new ArrayList<Long>();
+    private final List<Candidate> candidates = new ArrayList<Candidate>();
     private long stepCount = 0;
     private int cadence = 0;
     private float motionConfidence = 0f;
@@ -178,7 +186,7 @@ public final class StepMonitor {
 
     private void registerCandidate(long timestamp) {
         if (!candidates.isEmpty()) {
-            long prev = candidates.get(candidates.size() - 1);
+            long prev = candidates.get(candidates.size() - 1).timestamp;
             long interval = timestamp - prev;
             if (interval < MIN_STEP_INTERVAL_MS || interval > MAX_STEP_INTERVAL_MS) {
                 // 间隔不合法的这一步作废，并且清空窗口——节奏断了就从头数
@@ -187,7 +195,7 @@ public final class StepMonitor {
             }
         }
 
-        candidates.add(timestamp);
+        candidates.add(new Candidate(timestamp));
         while (candidates.size() > CADENCE_WINDOW) {
             candidates.remove(0);
         }
@@ -197,14 +205,14 @@ public final class StepMonitor {
         double sum = 0;
         int n = candidates.size() - 1;
         for (int i = 1; i < candidates.size(); i++) {
-            sum += (candidates.get(i) - candidates.get(i - 1));
+            sum += (candidates.get(i).timestamp - candidates.get(i - 1).timestamp);
         }
         double mean = sum / n;
         if (mean <= 0) return;
 
         double variance = 0;
         for (int i = 1; i < candidates.size(); i++) {
-            double d = (candidates.get(i) - candidates.get(i - 1)) - mean;
+            double d = (candidates.get(i).timestamp - candidates.get(i - 1).timestamp) - mean;
             variance += d * d;
         }
         variance /= n;
@@ -215,7 +223,21 @@ public final class StepMonitor {
         // 节奏太乱就不认这一批，避免"乱晃也算步"
         if (variation > MAX_INTERVAL_VARIATION) return;
 
-        stepCount += candidates.size();
+        /*
+         * 每个候选步只累加一次。
+         *
+         * 旧写法是 stepCount += candidates.size()：窗口满之后每来一个候选点
+         * 就把整个窗口（4-6 个）重新加一遍，步数会成倍虚高。
+         * 这里对齐 step-detector.js 的 counted 标记语义——只有还没被计过的
+         * 候选才 +1，窗口里的老候选不会被重复计入。
+         */
+        for (int i = 0; i < candidates.size(); i++) {
+            Candidate c = candidates.get(i);
+            if (!c.counted) {
+                c.counted = true;
+                stepCount += 1;
+            }
+        }
         cadence = (int) Math.round(60000.0 / mean);
         lastStepAt = timestamp;
 

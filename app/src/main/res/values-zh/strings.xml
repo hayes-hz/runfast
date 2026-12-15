@@ -67,6 +67,8 @@
     <string name="live_spm_ok">符合要求（%1$d-%2$d）</string>
     <string name="live_spm_low">低于要求（%1$d-%2$d）</string>
     <string name="live_spm_high">高于要求（%1$d-%2$d）</string>
+    <string name="avg_spm_idle">平均步频 --</string>
+    <string name="avg_spm_fmt">平均步频 %1$d 步/分</string>
     <string name="rule_title">学校要求（南宁师范大学 · 阳光跑）</string>
     <string name="rule_body">单次最低里程　1.5 公里\n单次最高配速　3\'00\" /公里（不能更快）\n单次最慢配速　11\'00\" /公里（不能更慢）\n单次最高步频　250 步/分\n单次最低步频　60 步/分\n跑中认证　　　0.5–0.8 公里之间需再次认证\n中途暂停　　　允许\n单日次数　　　1 次\n学期目标　　　50 次</string>
     <string name="label_target">目标距离</string>

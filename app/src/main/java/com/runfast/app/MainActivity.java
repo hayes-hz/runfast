@@ -93,6 +93,16 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
     private TextView tvStrideHint;
     /** 首页的实时步频。跑步时唯一能判断"摇得够不够"的现场反馈 */
     private TextView tvLiveSpm;
+    /** 首页的平均步频。小程序最终判定的就是它，和瞬时步频一起看 */
+    private TextView tvAvgSpm;
+    /**
+     * 本次跑步开始时的步数基线。
+     * StepMonitor 的步数是进程内累加的，不随单次跑步清零，所以平均步频必须
+     * 用「当前步数 - 基线」算，否则第二次跑步会把上一次的步数也算进来。
+     */
+    private long stepBaseAtStart = 0;
+    /** 上一 tick 看到的本次跑步秒数。用于发现计时回退（悬浮窗「重置」）后重锚基线 */
+    private double lastAvgElapsedSec = 0;
     private View badgeMore;
     /** 固定操作栏容器：只在跑步页可见，切页时整体隐藏 */
     private View actionBar;
@@ -318,6 +328,7 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
         inputSpm = findViewById(R.id.input_spm);
         tvStrideHint = findViewById(R.id.tv_stride_hint);
         tvLiveSpm = findViewById(R.id.tv_live_spm);
+        tvAvgSpm = findViewById(R.id.tv_avg_spm);
         if (inputSpm != null) {
             inputSpm.addTextChangedListener(new android.text.TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence c, int s1, int e1, int c1) { }
@@ -374,7 +385,15 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
         refreshFloatingLabel();
         // 回到前台才开传感器：后台跑着没必要烧电
         com.runfast.app.util.StepMonitor mon = com.runfast.app.util.StepMonitor.get(this);
+        // 只有传感器真被重启（start() 内部走了 reset()）时步数才会归零、基线才失效。
+        // running 已经是 true 时 start() 直接 return，stepCount 是进程级单调累加的，
+        // 这里若无条件把基线抹成 0，跑动中切后台回来就会把跑前的步数全算进平均值。
+        long stepsBeforeStart = mon.getStepCount();
         mon.start(this);
+        if (mon.getStepCount() < stepsBeforeStart) {
+            stepBaseAtStart = 0;
+            lastAvgElapsedSec = 0;
+        }
         startStepTicker();
     }
 
@@ -399,6 +418,7 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
         @Override public void run() {
             updateStrideHint();
             updateLiveSpm();
+            updateAvgSpm();
             ui.postDelayed(this, 1000L);
         }
     };
@@ -682,6 +702,74 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
         }
         tvLiveSpm.setText(getString(R.string.live_spm_fmt, live, verdict));
         tvLiveSpm.setTextColor(color);
+    }
+
+    /**
+     * 首页那行平均步频。
+     *
+     * 算法对齐小程序 pages/stats/stats.js 的最终判定：
+     *   Math.round(totalSteps / (totalSeconds / 60))
+     * 也就是「总步数 ÷ 本次跑步分钟数」。分母必须是本次跑步的 elapsedSec，
+     * 不能用 App 的全局时长——那会把上次跑步的秒数带进来，平均步频被摊薄。
+     *
+     * 瞬时步频（tvLiveSpm）回答"我现在摇得够不够"，平均步频回答"这一趟算下来过不过"，
+     * 两者一起看才完整：瞬时正常但平均偏低，说明前段有很长一段没被计入。
+     */
+    private void updateAvgSpm() {
+        if (tvAvgSpm == null) return;
+
+        TrackCore e = TrackCore.get();
+        com.runfast.app.util.StepMonitor mon = com.runfast.app.util.StepMonitor.get(this);
+        double sec = e.elapsedSec();
+
+        /*
+         * 门禁：没在跑就没有「本次跑步」，一律显示空闲。
+         *
+         * 这一道不能省：TrackCore.stop() 只把 state 置 IDLE，并不清 startedAtMs，
+         * 所以停跑之后 elapsedSec() 仍随墙上时钟继续增长；而 stepTicker 不停、
+         * StepMonitor 也还在数步。少了这道门，停跑后再走动就会算出
+         * 「20 步 / 0.5 分 = 40 步/分」这种被稀释的错值，还标红。
+         *
+         * 空闲分支仍然要把 lastAvgElapsedSec 更新成当前秒数（不能置 0）：
+         * 置 0 会让下面的计时回退检测失效——停跑期间走出来的步数记在 stepCount 里，
+         * 接着用悬浮窗「重置」重开时 elapsedSec 归零却检测不到回退，基线不会重锚，
+         * 那一趟的平均步频就被停跑期间的步数灌高了。
+         */
+        if (!(e.isRunning() || e.isPaused())) {
+            tvAvgSpm.setText(R.string.avg_spm_idle);
+            tvAvgSpm.setTextColor(0xFF8A8F98);
+            lastAvgElapsedSec = sec;
+            return;
+        }
+
+        // 悬浮窗上的「重置」会直接 TrackCore.restart()：计时归零、步数不回退。
+        // 发现计时回退就重锚基线，否则平均步频会越算越高。
+        if (sec + 1.0 < lastAvgElapsedSec) {
+            stepBaseAtStart = mon.getStepCount();
+        }
+        lastAvgElapsedSec = sec;
+
+        // 刚开跑还不足 1 秒，分母太小，算出来的数字没有意义
+        if (sec < 1.0) {
+            tvAvgSpm.setText(R.string.avg_spm_idle);
+            tvAvgSpm.setTextColor(0xFF8A8F98);
+            return;
+        }
+
+        long steps = mon.getStepCount() - stepBaseAtStart;
+        if (steps <= 0) {
+            tvAvgSpm.setText(R.string.avg_spm_idle);
+            tvAvgSpm.setTextColor(0xFF8A8F98);
+            return;
+        }
+
+        int avg = (int) Math.round(steps / (sec / 60.0));
+
+        // 颜色沿用实时步频的判定口径：只看学校步频区间 60-250
+        int lo = com.runfast.app.data.Params.RULE_SPM_MIN;
+        int hi = com.runfast.app.data.Params.RULE_SPM_MAX;
+        tvAvgSpm.setText(getString(R.string.avg_spm_fmt, avg));
+        tvAvgSpm.setTextColor(avg >= lo && avg <= hi ? strideColorOk() : 0xFFD9534F);
     }
 
     /** 把 5'40 / 5:40 / 340 解析成秒 */
@@ -1399,6 +1487,9 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
             toast("轨迹点不足");
             return;
         }
+        // 记录本次跑步的步数基线：平均步频只用「这趟」的步数
+        stepBaseAtStart = com.runfast.app.util.StepMonitor.get(this).getStepCount();
+        lastAvgElapsedSec = 0;
         // 把实际生效的目标摊开讲，避免「我明明设了 10km」这类误会
         final double fTarget = target;
         final double fPath = totalDistance;
@@ -1705,6 +1796,12 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
         trackMap.setProgress(0);
         if (tvDistance != null) tvDistance.setText("0.00");
         if (tvTime != null) tvTime.setText("00:00");
+        // 本次跑步结束：把基线挪到当前步数，差值归零，平均步频立刻回到空闲态。
+        // （TrackCore.stop() 不会清 startedAtMs，elapsedSec 仍然是上一趟的值，
+        //   所以不能只把基线清零——那样会把整趟步数当成"当前累计"重新算一遍。）
+        stepBaseAtStart = com.runfast.app.util.StepMonitor.get(this).getStepCount();
+        lastAvgElapsedSec = 0;
+        updateAvgSpm();
         updateButtons();
     }
 

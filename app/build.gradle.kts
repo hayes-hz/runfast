@@ -10,8 +10,8 @@ android {
         applicationId = "com.runfast.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 107
-        versionName = "3.4.3.107"
+        versionCode = 108
+        versionName = "3.4.3.108"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

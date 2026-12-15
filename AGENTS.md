@@ -32,8 +32,8 @@ cd D:\LocalGit\runfast
 
 `app/build.gradle.kts` 里 `versionCode` / `versionName`。
 
-- **UI 文案、颜色、布局微调** → 不动版本号
-- **功能新增、行为改变** → versionCode +1，versionName 次版本号 +1
+- **任何改动都要 bump**：每处小改动都 versionCode +1，versionName 同步 +1（含 UI 文案、颜色、布局微调）
+- 当前命名格式：`versionName = "X.Y.Z.<code>"`，如 `3.4.3.107` / `versionCode = 107`
 
 ### 发布
 
@@ -243,7 +243,7 @@ $adb shell "dumpsys activity activities" | Select-String "topResumedActivity"
 3. **不要在 TrackCore 的 Listener 里直接操作 UI。** 见 §4。
 4. **不要只写 GPS provider。** 见 §4。
 5. **不要动 `sensormock/` 的 `enabled` 默认值。** 它需要在 root 环境下才生效，默认开会让没 root 的用户困惑。
-6. **不要 bump 版本号做纯 UI 微调。**
+6. **每次改动都要 bump 版本号（含纯 UI 微调）。** 见 §版本号，这是用户明确要求的规则，不再区分改动大小。
 7. **发布前先看 raw 和 jsDelivr 的 update.json**，Pages 有缓存会骗人。
 
 ---

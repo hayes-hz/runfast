@@ -37,6 +37,18 @@ public class WidgetService extends Service implements TrackCore.Listener {
     private View root;
     private WindowManager.LayoutParams lp;
     private TextView tvTitle, tvInfo, btnStart, btnPause, btnStop;
+    /** 浮窗里的步频行：实时 + 本次平均（与首页同一口径） */
+    private TextView tvSpm;
+    /**
+     * 平均步频的步数基线。
+     *
+     * StepMonitor 的 stepCount 是进程内单调累加的，不随单次跑步清零；
+     * 每次开跑（或「重置」让计时归零）都要重锚一次，否则会把上一趟的步数算进来。
+     */
+    private long stepBaseAtStart = 0;
+    private double lastAvgElapsedSec = 0;
+    /** 上一帧是否在跑。用来识别「从空闲进入运行」这个开跑瞬间 */
+    private boolean wasActive = false;
     private LinearLayout rowActions;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
@@ -155,6 +167,17 @@ public class WidgetService extends Service implements TrackCore.Listener {
             infoLp.topMargin = dp(5);
             tvInfo.setLayoutParams(infoLp);
             box.addView(tvInfo);
+
+            // 步频行：实时步频 + 本次平均步频
+            tvSpm = new TextView(WidgetService.this);
+            tvSpm.setText("实时步频 -- · 平均步频 --");
+            tvSpm.setTextColor(0xFF8A8F98);
+            tvSpm.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            LinearLayout.LayoutParams spmLp = new LinearLayout.LayoutParams(boxW,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            spmLp.topMargin = dp(3);
+            tvSpm.setLayoutParams(spmLp);
+            box.addView(tvSpm);
 
             // 按钮行
             rowActions = new LinearLayout(WidgetService.this);
@@ -290,8 +313,50 @@ public class WidgetService extends Service implements TrackCore.Listener {
                 tvInfo.setText(String.format("%.2f 公里 · %s · %.1f 米/秒 · %02d:%02d",
                         dist / 1000.0, pace, sp, m, s));
             }
-        } catch (Exception ignored) { }
-    }
+
+            // 步频行：实时看「现在摇得够不够」，平均看「这一趟算下来过不过」
+            if (tvSpm != null) {
+                com.runfast.app.util.StepMonitor mon =
+                        com.runfast.app.util.StepMonitor.get(WidgetService.this);
+                int live = mon.isRunning() ? mon.getCadence() : 0;
+                int avg = -1;
+                double el = e.elapsedSec();
+                if (active) {
+                    // 从空闲进入运行、或计时回退（「重置」/重新开始）时重锚基线
+                    if (!wasActive || el + 1.0 < lastAvgElapsedSec) {
+                        stepBaseAtStart = mon.getStepCount();
+                    }
+                    lastAvgElapsedSec = el;
+                    if (el >= 1.0) {
+                        long steps = mon.getStepCount() - stepBaseAtStart;
+                        if (steps > 0) avg = (int) Math.round(steps / (el / 60.0));
+                    }
+                } else {
+                    // 空闲时把基线跟到当前步数，免得 idle 期间走出来的步算进下一趟
+                    stepBaseAtStart = mon.getStepCount();
+                    lastAvgElapsedSec = el;
+                }
+                wasActive = active;
+
+                int lo = com.runfast.app.data.Params.RULE_SPM_MIN;
+                int hi = com.runfast.app.data.Params.RULE_SPM_MAX;
+                String liveTxt = live > 0 ? live + " 步/分" : "--";
+                String avgTxt = avg > 0 ? avg + " 步/分" : "--";
+                tvSpm.setText("实时步频 " + liveTxt + " · 平均步频 " + avgTxt);
+
+                int color;
+                if (!active || live <= 0) {
+                    color = 0xFF8A8F98;
+                } else if (live < lo || live > hi
+                        || (avg > 0 && (avg < lo || avg > hi))) {
+                    color = 0xFFD9534F;
+                } else {
+                    color = 0xFF2E7D6B;
+                }
+                tvSpm.setTextColor(color);
+            }
+          } catch (Exception ignored) { }
+      }
 
     @Override
     public void onTick(double distanceM, double elapsedSec, double speedMps,

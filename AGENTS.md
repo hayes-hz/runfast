@@ -32,7 +32,9 @@ cd D:\LocalGit\runfast
 
 `app/build.gradle.kts` 里 `versionCode` / `versionName`。
 
-- **任何改动都要 bump**：每处小改动都 versionCode +1，versionName 同步 +1（含 UI 文案、颜色、布局微调）
+- **任何改动都要 bump，小更新自动升，不必等用户提醒**：只动四段式的**最后一段**，
+  `versionName` 最后一段 +1，同时 `versionCode` +1（含 UI 文案、颜色、布局微调）
+- 前三段（`X.Y.Z`）只有大版本才动，需用户明确要求
 - 当前命名格式：`versionName = "X.Y.Z.<code>"`，如 `3.4.3.107` / `versionCode = 107`
 
 ### 发布
@@ -108,6 +110,9 @@ GeoService.onReceive → engine.inject() → 逐 provider 写入
 
 - `accuracy` 默认 **0**。给 8 米时，每 tick 0.75 米的位移会被当成误差忽略，速度算成 0，步频也跟着成 0。
 - `variationPct` 默认 **3**。0 是彻底匀速，速度标准差为 0，容易被识别；超过 5 会让配速曲线锯齿化。
+- `intervalSec` 默认 **1.0**（2026-12-15 从 0.3 改过来）。**不要再调回 0.3**——见 §5.7。`Params.load()` 里有一次性的 `intervalV2` 迁移，会把老用户存的 0.3 抬到 1.0。
+- 长跑降频在 `TrackCore.effectiveIntervalSec()`：30 / 60 / 90 分钟后分别至少 1.5 / 2.0 / 3.0 秒（和用户设的值取大）。位移用真实 dt 积分，dt 上限 2×间隔，配速不受影响。
+- 跑动中改参数走 `TrackCore.updateParams()`（不重置 moved / 计时 / state），调用点在 `MainActivity.selectTab(0)` 和 `onPause()`。**不要用「停掉再 start」改参数**——`start()` 会把 moved 清零、位置跳回起点。
 
 ### UI
 
@@ -200,6 +205,26 @@ $adb shell input swipe 620 2200 620 800 200
 
 见 §2。这一步忘了，位置注入「看起来在跑但完全不动」，且没有任何错误提示。
 
+### 5.7 支付宝小程序跑约两小时必 ANR（2026-12-15 已确认）
+
+**现象**：浮窗开近 2 小时后，一点支付宝 / 切 App 回来 / 改参数，支付宝就「冻结」、退到桌面，重进小程序提示异常自动结束本次跑步，记录显示「人脸核身未通过」。
+
+**真相不是系统冻结，是支付宝自己 ANR 被杀**。dropbox `data_app_anr` 的 6 条记录全是 `com.eg.android.AlipayGphone`，没有一条是 runfast。logcat 原文：
+
+```
+am_anr  : [AlipayGphone, ...] Input dispatching timed out
+          XRiverActivity$App01 is not responding. Waited 5001ms for MotionEvent
+am_kill : user request after error: Input dispatching timed out
+```
+
+ANR 时主线程栈：`com.amap.api.maps.model.Polyline.remove` → `PolylineRenderer` / `PolylineController.setPolyline` → `UpdateComponentsController` → `MapAPIController.onReceivedMessage` → `RVEmbedMapView.onReceivedMessage`。**小程序每收到一个位置点就在主线程上高德 SDK remove+add 整条轨迹线**。ANR 时支付宝 RSS 675MB、峰值 1.2GB、swap 384MB、CPU 94%；runfast 只有 43MB。
+
+**为什么是两小时左右**：默认 0.3s 一注（3.3Hz）→ 两小时两万多个点，每次全量重绘越来越慢，最终超过 5 秒。ANR 时间 = 起跑时间 + 时长 + 1~5 分钟，与记录吻合；成功的那次（1:12:13）没有 ANR。
+
+**已做的缓解**：默认间隔 1.0、`effectiveIntervalSec()` 长跑自动降频、`WidgetService` 从 `dataSync` 换成 `specialUse`（Android 15+ 的 dataSync 有 6h 累计上限）、WakeLock 3h→6h。
+
+**注意失败记录里的步频只有 6/12/7 步/分**（成功那条 60）——步频是独立条件，即使不 ANR 也过不了 60~250。`人脸核身未通过` 也是独立一笔。
+
 ---
 
 ## 6. 调试方法
@@ -255,6 +280,7 @@ $adb shell "dumpsys activity activities" | Select-String "topResumedActivity"
             5.0~6.0 m/s （快速刷公里数时用，配速仍在区间内）
 步频        86 步/分   （手摇可维持）
 变化幅度    3%         （不要超过 5）
+注入间隔    1.0 秒     （默认；30/60/90 分钟后自动至少 1.5/2/3 秒）
 目标距离    建议按需设，不要留 100 公里
 ```
 

@@ -40,8 +40,8 @@ public class GeoService extends Service {
                 tickLock.setReferenceCounted(false);
             }
             if (!tickLock.isHeld()) {
-                // 单次最长 3 小时，防止异常退出后一直不放
-                tickLock.acquire(3 * 60 * 60 * 1000L);
+                // 单次最长 6 小时（长跑可能超过 3 小时），过期后 healthCheck 5 秒内会重新拿
+                tickLock.acquire(6 * 60 * 60 * 1000L);
                 Log.d(LOG_TAG, "wake lock acquired");
             }
         } catch (Throwable e) {

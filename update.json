@@ -1,11 +1,11 @@
 {
-  "versionCode": 107,
-  "versionName": "3.4.3.107",
-  "url": "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.3.107/Runfast-v3.4.3.107.apk",
+  "versionCode": 109,
+  "versionName": "3.4.3.109",
+  "url": "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.3.109/Runfast-v3.4.3.109.apk",
   "urls": [
-    "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.3.107/Runfast-v3.4.3.107.apk",
-    "https://ghproxy.net/https://github.com/huerz/runfast/releases/download/v3.4.3.107/Runfast-v3.4.3.107.apk",
-    "https://github.com/huerz/runfast/releases/download/v3.4.3.107/Runfast-v3.4.3.107.apk"
+    "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.3.109/Runfast-v3.4.3.109.apk",
+    "https://ghproxy.net/https://github.com/huerz/runfast/releases/download/v3.4.3.109/Runfast-v3.4.3.109.apk",
+    "https://github.com/huerz/runfast/releases/download/v3.4.3.109/Runfast-v3.4.3.109.apk"
   ],
-  "changelog": "1. 首页实时步频改为按学校区间 60-250 判定：区间内显示「符合要求」，低于或高于则标红提示\n2. 实时步频不再用配速反推步幅报警，正常步频不会因为配速快被误判成红色\n3. 配速与步频是否脱钩的提醒保留在参数页的步幅校验里"
+  "changelog": "1. 默认注入间隔 0.3s → 1.0s；跑越久自动降频（30/60/90 分钟后至少 1.5/2.0/3.0 秒）\n2. 修复支付宝小程序跑约 2 小时后 ANR 被杀导致跑步异常结束\n3. 跑动中改参数热更新，不再清零距离/跳回起点\n4. 悬浮窗前台服务改 specialUse，避开 Android 15 dataSync 6 小时上限；WakeLock 3h→6h"
 }

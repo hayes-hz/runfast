@@ -43,8 +43,19 @@ public final class Params {
      */
     public int variationPct = 3;
 
-    /** 广播间隔，秒 */
-    public double intervalSec = 0.3;
+    /**
+     * 广播间隔，秒。默认 1.0。
+     *
+     * 以前默认 0.3（3.3 个点/秒）。支付宝小程序每收到一个点都在主线程
+     * 重绘整条轨迹，两小时后点数上万，单次重绘超过 5 秒 → ANR → 进程被杀。
+     * 默认改 1.0，点数降到 1/3；跑得越久 TrackCore 还会继续降频。
+     */
+    public double intervalSec = 1.0;
+
+    /** 注入间隔的最小值，防止被填成 0 或负数 */
+    public static final double INTERVAL_MIN_SEC = 0.2;
+    /** 注入间隔的最大值 */
+    public static final double INTERVAL_MAX_SEC = 10.0;
 
     /** 海拔，米 */
     public double altitude = 20;
@@ -267,7 +278,16 @@ public final class Params {
             p.stepSpm = sp.getInt("stepSpm", 0);
             p.targetKm = Double.longBitsToDouble(sp.getLong("target", Double.doubleToLongBits(0)));
             p.variationPct = sp.getInt("variation", 0);
-            p.intervalSec = Double.longBitsToDouble(sp.getLong("interval", Double.doubleToLongBits(0.3)));
+              p.intervalSec = Double.longBitsToDouble(sp.getLong("interval", Double.doubleToLongBits(1.0)));
+              // 一次性迁移：老版本默认存的是 0.3，2 小时把小程序拖到 ANR。
+              // 只改一次，之后用户自己愿意改回去就随他。
+              if (!sp.getBoolean("intervalV2", false)) {
+                  if (p.intervalSec < 1.0) p.intervalSec = 1.0;
+                  sp.edit()
+                          .putBoolean("intervalV2", true)
+                          .putLong("interval", Double.doubleToLongBits(p.intervalSec))
+                          .apply();
+              }
             p.altitude = Double.longBitsToDouble(sp.getLong("altitude", Double.doubleToLongBits(20)));
             p.accuracy = Double.longBitsToDouble(sp.getLong("accuracy", Double.doubleToLongBits(0)));
             p.trackName = sp.getString("trackName", "");

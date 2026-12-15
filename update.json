@@ -1,11 +1,11 @@
 {
-  "versionCode": 109,
-  "versionName": "3.4.3.109",
-  "url": "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.3.109/Runfast-v3.4.3.109.apk",
+  "versionCode": 110,
+  "versionName": "3.4.3.110",
+  "url": "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.3.110/Runfast-v3.4.3.110.apk",
   "urls": [
-    "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.3.109/Runfast-v3.4.3.109.apk",
-    "https://ghproxy.net/https://github.com/huerz/runfast/releases/download/v3.4.3.109/Runfast-v3.4.3.109.apk",
-    "https://github.com/huerz/runfast/releases/download/v3.4.3.109/Runfast-v3.4.3.109.apk"
+    "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.3.110/Runfast-v3.4.3.110.apk",
+    "https://ghproxy.net/https://github.com/huerz/runfast/releases/download/v3.4.3.110/Runfast-v3.4.3.110.apk",
+    "https://github.com/huerz/runfast/releases/download/v3.4.3.110/Runfast-v3.4.3.110.apk"
   ],
-  "changelog": "1. 默认注入间隔 0.3s → 1.0s；跑越久自动降频（30/60/90 分钟后至少 1.5/2.0/3.0 秒）\n2. 修复支付宝小程序跑约 2 小时后 ANR 被杀导致跑步异常结束\n3. 跑动中改参数热更新，不再清零距离/跳回起点\n4. 悬浮窗前台服务改 specialUse，避开 Android 15 dataSync 6 小时上限；WakeLock 3h→6h"
+  "changelog": "1. 悬浮窗新增实时步频 + 平均步频\n2. 平均步频与首页同一口径：本次步数 ÷ 本次分钟数，空闲/重置时重锚基线"
 }

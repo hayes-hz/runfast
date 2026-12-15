@@ -10,8 +10,8 @@ android {
         applicationId = "com.runfast.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 109
-        versionName = "3.4.3.109"
+        versionCode = 110
+        versionName = "3.4.3.110"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -52,4 +52,3 @@ dependencies {
     androidTestImplementation(libs.ext.junit)
     androidTestImplementation(libs.espresso.core)
 }
-

@@ -61,9 +61,44 @@ public class TrackCore {
     private volatile double targetLen = 0;
     private volatile double baseSpeed = 3.0;
     private double variation = 0.15;
-    private double intervalSec = 0.3;
+    /**
+     * 注入间隔（秒）。默认 1.0。
+     *
+     * 以前默认 0.3 —— 每秒 3.3 个位置点。支付宝小程序每收到一个点就在主线程
+     * 重绘整条轨迹（高德 Polyline remove + add），两小时攒下两万多个点后，
+     * 单次重绘超过 5 秒，手指一点就是 ANR，进程被系统杀掉、跑步作废。
+     * 默认拉到 1 秒，点数直接降到 1/3。
+     */
+    private double intervalSec = 1.0;
     private double altitude = 0;
     private double accuracy = 5;
+
+    /**
+     * 长跑降频：跑了越久，注入越稀。
+     *
+     * 已确认的机制：支付宝小程序收到位置点后，在主线程调用
+     * AMap 的 Polyline.remove / setPolyline 重画整条轨迹线。
+     * 点数随时间线性累积，单次重绘的耗时也跟着线性涨，两小时左右
+     * 能涨过 5 秒的 ANR 阈值。把间隔逐级拉长，让总点数增长得慢一些，
+     * 把 ANR 往后推。
+     *
+     * 档位（与 intervalSec 取较大者，用户设得更大就按用户的来）：
+     *   0~30 分钟   按用户值（默认 1.0s）
+     *   30~60 分钟  至少 1.5s
+     *   60~90 分钟  至少 2.0s
+     *   90 分钟以后 至少 3.0s
+     *
+     * 位移用真实 dt 积分（dt 上限 2×间隔），配速和距离不受影响，
+     * 只是采样点更稀。
+     */
+    private double effectiveIntervalSec() {
+        double base = intervalSec;
+        double t = elapsedSec();
+        if (t >= 90 * 60) return Math.max(base, 3.0);
+        if (t >= 60 * 60) return Math.max(base, 2.0);
+        if (t >= 30 * 60) return Math.max(base, 1.5);
+        return base;
+    }
 
     private volatile int state = IDLE;
     private volatile long tickCount = 0;
@@ -124,13 +159,34 @@ public class TrackCore {
         this.targetLen = targetLength > 0 ? targetLength : this.pathLen;
         this.baseSpeed = Math.max(0.5, speed);
         this.variation = Math.min(0.6, Math.max(0.0, variationPercent));
-        this.intervalSec = Math.max(0.1, interval);
+        this.intervalSec = Math.max(com.runfast.app.data.Params.INTERVAL_MIN_SEC,
+                Math.min(com.runfast.app.data.Params.INTERVAL_MAX_SEC, interval));
         this.altitude = alt;
         this.accuracy = acc;
     }
 
     public void addListener(Listener l) {
         if (l != null && !listeners.contains(l)) listeners.add(l);
+    }
+
+    /**
+     * 跑动中热更新参数：只改速度/变速/间隔/海拔/精度，
+     * 不动 moved、startedAtMs、state。
+     *
+     * 之前改参数没有入口：只能停掉再 start()，而 start() 会把 moved 清零、
+     * 位置跳回起点 —— 小程序那边看到的就是一次瞬移。
+     */
+    public void updateParams(double speed, double variationPercent,
+                             double interval, double alt, double acc) {
+        this.baseSpeed = Math.max(0.5, speed);
+        this.variation = Math.min(0.6, Math.max(0.0, variationPercent));
+        this.intervalSec = Math.max(com.runfast.app.data.Params.INTERVAL_MIN_SEC,
+                Math.min(com.runfast.app.data.Params.INTERVAL_MAX_SEC, interval));
+        this.altitude = alt;
+        this.accuracy = acc;
+        android.util.Log.i("TrackCore", "updateParams: speed=" + speed
+                + " variation=" + variationPercent + " interval=" + interval
+                + " (moved=" + (long) moved + ", state=" + state + ")");
     }
 
     public void removeListener(Listener l) {
@@ -150,7 +206,7 @@ public class TrackCore {
     public void ensureTicking() {
         if (state != RUNNING) return;
         long now = SystemClock.elapsedRealtime();
-        long limit = (long) (Math.max(0.1, intervalSec) * 1000 * 4);
+        long limit = (long) (Math.max(0.1, effectiveIntervalSec()) * 1000 * 4);
         if (lastTickAt == 0 || now - lastTickAt > limit) {
             android.util.Log.w("TrackCore", "tick stalled for "
                     + (lastTickAt == 0 ? -1 : (now - lastTickAt)) + "ms, re-posting");
@@ -274,10 +330,13 @@ public class TrackCore {
                         + " moved=" + (long) moved + " targetLen=" + targetLen);
                 return;
             }
+            // 长跑降频：这个周期决定本次调度间隔和 dt 限幅，
+            // 一次取定，避免同一帧里前后用不同值。
+            double effInterval = effectiveIntervalSec();
             long now = SystemClock.elapsedRealtime();
             if (lastTickMs == 0) {
                 lastTickMs = now;
-                handler.postDelayed(this, (long) (intervalSec * 1000));
+                handler.postDelayed(this, (long) (effInterval * 1000));
                 return;
             }
             double dt = (now - lastTickMs) / 1000.0;
@@ -288,7 +347,7 @@ public class TrackCore {
             // dt 会突然变成好几秒，moved 一次跳过十几米，
             // 位置瞬移 —— 小程序按坐标算瞬时速度会直接爆表。
             // 超过 2 个周期就按正常周期算，宁可慢一点，也不要瞬移。
-            double dtClip = intervalSec * 2.0;
+            double dtClip = effInterval * 2.0;
             if (dt > dtClip) dt = dtClip;
             if (dt < 0) dt = 0;
 
@@ -313,7 +372,7 @@ public class TrackCore {
                 return;
             }
             emit();
-            handler.postDelayed(this, (long) (intervalSec * 1000));
+            handler.postDelayed(this, (long) (effInterval * 1000));
         }
     };
 

@@ -27,6 +27,9 @@
     <!-- Android 14 新增的前台服务位置权限 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- 悬浮窗不是真的在同步数据：dataSync 在 Android 15+ 有累计 6 小时上限，
+         超时会被系统停掉；specialUse 没有这个上限 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- 【前台服务和广播权限】 -->
     <!-- 允许启动前台服务，确保服务持续运行 -->
@@ -83,7 +86,11 @@
         <service
             android:name="com.runfast.app.WidgetService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="dataSync|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="floating window showing run progress" />
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

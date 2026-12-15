@@ -400,6 +400,7 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
     @Override
     protected void onPause() {
         saveParams();
+        applyRunningParams();
         stopStepTicker();
         super.onPause();
     }
@@ -445,6 +446,9 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
      */
     private void selectTab(int idx) {
         if (pageRun == null) return;
+        // 切回跑步页时把参数页上改过的值热更新进引擎。
+        // 跑动中改参数不再需要「停掉重开」（那样会把 moved 清零、位置跳回起点）。
+        if (idx == 0) applyRunningParams();
         pageRun.setVisibility(idx == 0 ? View.VISIBLE : View.GONE);
         pageParams.setVisibility(idx == 1 ? View.VISIBLE : View.GONE);
         if (pageRoute != null) pageRoute.setVisibility(idx == 2 ? View.VISIBLE : View.GONE);
@@ -510,7 +514,7 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
     /** 高级设置恢复出厂：只重置 4 个隐藏参数，不动速度/步频/目标距离 */
     private void resetAdvanced() {
         if (inputRepetitions != null) inputRepetitions.setText("1");
-        if (inputInterval != null) inputInterval.setText("0.3");
+        if (inputInterval != null) inputInterval.setText("1.0");
         if (inputAltitude != null) inputAltitude.setText("20");
         if (inputAcceleration != null) inputAcceleration.setText("8");
         saveParams();
@@ -860,13 +864,41 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
             p.stepSpm = getSpm();
             p.targetKm = numOr(inputTargetKm, 0);
             p.variationPct = (int) numOr(inputVariation, 0);
-            p.intervalSec = numOr(inputInterval, 0.3);
+            p.intervalSec = numOr(inputInterval, 1.0);
             p.altitude = numOr(inputAltitude, 20);
             p.accuracy = numOr(inputAcceleration, 0);
             p.trackName = lastPickedTrack == null ? "" : lastPickedTrack;
             p.reps = Math.max(1, (int) numOr(inputRepetitions, 1));
             p.sourceLabel = loadedLabel == null ? "" : loadedLabel;
             p.save(this);
+        } catch (Throwable ignored) { }
+    }
+
+    /**
+     * 跑动中热更新参数：把参数页上的速度/变速/间隔/海拔/精度直接写进 TrackCore，
+     * 不碰 moved / 计时 / state —— 地图不会跳回起点。
+     *
+     * 调用时机：从参数页切回跑步页（selectTab(0)）、切到别的 App（onPause）。
+     *
+     * 之前跑动中改参数没有热更新入口，只能停掉再开始；而 start() 会把 moved 清零、
+     * 位置瞬间跳回起点 —— 小程序会立刻判定异常。
+     */
+    private void applyRunningParams() {
+        com.runfast.app.TrackCore e = com.runfast.app.TrackCore.get();
+        if (!e.isRunning() && !e.isPaused()) return;
+        try {
+            double speed = speedFromPace();
+            double variation = Double.parseDouble(inputVariation.getText().toString()) / 100.0;
+            double interval = Double.parseDouble(inputInterval.getText().toString());
+            if (interval < com.runfast.app.data.Params.INTERVAL_MIN_SEC) {
+                interval = com.runfast.app.data.Params.INTERVAL_MIN_SEC;
+            }
+            if (interval > com.runfast.app.data.Params.INTERVAL_MAX_SEC) {
+                interval = com.runfast.app.data.Params.INTERVAL_MAX_SEC;
+            }
+            double alt = Double.parseDouble(inputAltitude.getText().toString());
+            double acc = Double.parseDouble(inputAcceleration.getText().toString());
+            e.updateParams(speed, variation, interval, alt, acc);
         } catch (Throwable ignored) { }
     }
 
@@ -2191,7 +2223,7 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
             if (o.has("speed")) inputSpeed.setText(String.valueOf(o.optDouble("speed", 3.0)));
             if (o.has("targetKm")) inputTargetKm.setText(String.valueOf(o.optDouble("targetKm", 0)));
             if (o.has("reps")) inputRepetitions.setText(String.valueOf(o.optInt("reps", 1)));
-            if (o.has("interval")) inputInterval.setText(String.valueOf(o.optDouble("interval", 0.3)));
+            if (o.has("interval")) inputInterval.setText(String.valueOf(o.optDouble("interval", 1.0)));
             if (o.has("altitude")) inputAltitude.setText(String.valueOf(o.optInt("altitude", 20)));
             if (o.has("accuracy")) inputAcceleration.setText(String.valueOf(o.optInt("accuracy", 8)));
             if (o.has("variation")) inputVariation.setText(String.valueOf(o.optInt("variation", 15)));

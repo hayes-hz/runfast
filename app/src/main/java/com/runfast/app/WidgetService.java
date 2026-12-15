@@ -88,8 +88,12 @@ public class WidgetService extends Service implements TrackCore.Listener {
             // manifest 声明的是 dataSync，运行时必须一起传，
         // 否则 Android 14+ 报 "does not have any types" 把服务清掉
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIF_ID, n,
-                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            // Android 15+ 对 dataSync 类型有累计 6 小时上限，超时会被系统停掉服务。
+            // 悬浮窗本来也不叫「同步数据」，34+ 改用 specialUse（无时长上限）。
+            int fgsType = Build.VERSION.SDK_INT >= 34
+                    ? android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                    : android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC;
+            startForeground(NOTIF_ID, n, fgsType);
         } else {
             startForeground(NOTIF_ID, n);
         }

@@ -125,11 +125,11 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
 
     /** 内置更新源，按顺序尝试：国内镜像 → jsDelivr → raw（实时无缓存）→ Pages */
     private static final String[] DEFAULT_UPDATE_SOURCES = new String[]{
-            "https://gh-proxy.com/https://raw.githubusercontent.com/huerz/runfast/main/update.json",
-            "https://fastly.jsdelivr.net/gh/huerz/runfast@main/update.json",
-            "https://ghproxy.net/https://raw.githubusercontent.com/huerz/runfast/main/update.json",
-            "https://raw.githubusercontent.com/huerz/runfast/main/update.json",
-            "https://huerz.github.io/runfast/update.json"
+            "https://gh-proxy.com/https://raw.githubusercontent.com/hayes-hz/runfast/main/update.json",
+            "https://fastly.jsdelivr.net/gh/hayes-hz/runfast@main/update.json",
+            "https://ghproxy.net/https://raw.githubusercontent.com/hayes-hz/runfast/main/update.json",
+            "https://raw.githubusercontent.com/hayes-hz/runfast/main/update.json",
+            "https://hayes-hz.github.io/runfast/update.json"
     };
     /** 检查更新时展示的公益加速服务：Releases 下载慢时手动复制地址到浏览器打开 */
     private static final String ACCEL_TIP =
@@ -280,7 +280,7 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
             repoUrl.setOnClickListener(v -> {
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW,
-                            Uri.parse("https://github.com/huerz/runfast")));
+                            Uri.parse("https://github.com/hayes-hz/runfast")));
                 } catch (Throwable ignored) { }
             });
         }
@@ -1935,7 +1935,7 @@ public class MainActivity extends AppCompatActivity implements TrackCore.Listene
     }
 
     private void showInvite() {
-        final String home = "https://github.com/huerz/runfast/releases/download/history-20261213/Runfast-v3.2.2.apk";
+        final String home = "https://github.com/hayes-hz/runfast/releases/download/history-20261213/Runfast-v3.2.2.apk";
         try {
             LinearLayout box = new LinearLayout(this);
             box.setOrientation(LinearLayout.VERTICAL);

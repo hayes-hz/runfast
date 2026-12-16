@@ -1257,7 +1257,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="© 2026 huerz　保留所有权利"
+                        android:text="© 2026 hayes-hz　保留所有权利"
                         android:textColor="@color/text_secondary"
                         android:textSize="11sp" />
 
@@ -1275,7 +1275,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="https://github.com/huerz/runfast"
+                        android:text="https://github.com/hayes-hz/runfast"
                         android:textColor="@color/brand"
                         android:textSize="11sp" />
 
@@ -1292,7 +1292,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="huerz"
+                        android:text="hayes-hz"
                         android:textColor="@color/text_secondary"
                         android:textSize="11sp" />
 

@@ -1,11 +1,11 @@
 {
-  "versionCode": 111,
-  "versionName": "3.4.3.111",
-  "url": "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.3.111/Runfast-v3.4.3.111.apk",
+  "versionCode": 112,
+  "versionName": "3.4.3.112",
+  "url": "https://gh-proxy.com/https://github.com/hayes-hz/runfast/releases/download/v3.4.3.112/Runfast-v3.4.3.112.apk",
   "urls": [
-    "https://gh-proxy.com/https://github.com/huerz/runfast/releases/download/v3.4.3.111/Runfast-v3.4.3.111.apk",
-    "https://ghproxy.net/https://github.com/huerz/runfast/releases/download/v3.4.3.111/Runfast-v3.4.3.111.apk",
-    "https://github.com/huerz/runfast/releases/download/v3.4.3.111/Runfast-v3.4.3.111.apk"
+    "https://gh-proxy.com/https://github.com/hayes-hz/runfast/releases/download/v3.4.3.112/Runfast-v3.4.3.112.apk",
+    "https://ghproxy.net/https://github.com/hayes-hz/runfast/releases/download/v3.4.3.112/Runfast-v3.4.3.112.apk",
+    "https://github.com/hayes-hz/runfast/releases/download/v3.4.3.112/Runfast-v3.4.3.112.apk"
   ],
-  "changelog": "1. 修复卫星图上绘制路线时坐标被多转一次 GCJ-02：地图上看着准、跑起来整体偏约 500 米\n2. 绘制页卫星图改用 WGS-84 坐标绘制，切换图层时自动换算中心点\n3. 旧的自绘路线需要重新画一条（旧坐标已按错误值保存）"
+  "changelog": "1. 账号改名后更新地址全部切到 hayes-hz：App 内置更新源、KML 路线源、项目链接、署名\n2. raw / jsDelivr / GitHub Pages 镜像地址同步更新"
 }

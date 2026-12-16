@@ -41,13 +41,13 @@ cd D:\LocalGit\runfast
 
 1. 复制 APK 到 `D:\Runfast\release\Runfast-vX.Y.Z.apk` 和 `Runfast-latest.apk`
 2. 跑 `D:\ChatFiles\DeepSeek-test\release_XXX.py`（复制上一版改 VER/versionCode/changelog）
-3. 脚本会推到 GitHub `huerz/runfast-personal`，同时更新 `update.json` 和 release
+3. 脚本会推到 GitHub `hayes-hz/runfast`，同时更新 `update.json` 和 release
 
 **验证发布**（Pages 有 CDN 缓存，要看 raw 和 jsDelivr）：
 
 ```
-https://raw.githubusercontent.com/huerz/runfast-personal/main/update.json
-https://gcore.jsdelivr.net/gh/huerz/runfast-personal@main/update.json
+https://raw.githubusercontent.com/hayes-hz/runfast/main/update.json
+https://gcore.jsdelivr.net/gh/hayes-hz/runfast@main/update.json
 ```
 
 ### 装到设备

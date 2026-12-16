@@ -27,8 +27,10 @@ import java.util.List;
  *   - 这里要处理点击加点、双指缩放、拖动平移
  *   - 展示型只需要按数据画出来
  *
- * 坐标：内部统一用 WGS-84 存点，绘制时转 GCJ-02 对齐高德瓦片。
- * 卫星图用 WGS-84 原始坐标。
+ * 坐标：内部统一用 WGS-84 存点（raw），同时缓一份 GCJ-02（gcj）。
+ * 卫星图（Esri，WGS-84 瓦片）用 raw 画；标准图（高德，GCJ-02 瓦片）用 gcj 画。
+ * 点击加点时也要按当前图层判断屏幕坐标属于哪个坐标系——卫星图上屏幕坐标就是
+ * WGS-84，不能再做 gcj2wgs，否则存下来的点会整体偏 500 米。
  *
  * 缩放采用浮点层级：zoom 可以是 17.36 这种小数，瓦片按 floor(zoom) 取
  * （瓦片源最高 18 级），超出部分放大绘制。上限 20 级约 0.14 m/px，
@@ -217,8 +219,19 @@ public class DrawMapView extends View {
     }
 
     public void setSatellite(boolean on) {
+        if (satellite == on) return;
+        // 切图层时中心点所在坐标系也变了：先统一换成 WGS-84，再按新图层放回去。
+        double[] wgsC = satellite
+                ? new double[]{centerLat, centerLon}
+                : CoordShift.gcj2wgs(centerLat, centerLon);
         satellite = on;
+        double[] c = satellite
+                ? wgsC
+                : CoordShift.wgs2gcj(wgsC[0], wgsC[1]);
+        centerLat = c[0];
+        centerLon = c[1];
         tiles.clear();
+        invalidatePath();
         postInvalidate();
     }
 
@@ -285,14 +298,19 @@ public class DrawMapView extends View {
         double gx = left + sx / s;
         double gy = top + sy / s;
 
-        double gcjLon = xToLon(gx, rz);
-        double gcjLat = yToLat(gy, rz);
+        double lon = xToLon(gx, rz);
+        double lat = yToLat(gy, rz);
 
-        // 屏幕上是 GCJ-02（贴高德瓦片），存回 WGS-84
-        double[] wgs = CoordShift.gcj2wgs(gcjLat, gcjLon);
-
-        raw.add(new Pt(wgs[0], wgs[1]));
-        gcj.add(new double[]{gcjLat, gcjLon});
+        if (satellite) {
+            // 卫星图是 Esri 的 WGS-84 影像，屏幕坐标就是 WGS-84，直接存
+            raw.add(new Pt(lat, lon));
+            gcj.add(CoordShift.wgs2gcj(lat, lon));
+        } else {
+            // 标准图是高德的 GCJ-02 瓦片，屏幕坐标是 GCJ-02，存回 WGS-84
+            double[] wgs = CoordShift.gcj2wgs(lat, lon);
+            raw.add(new Pt(wgs[0], wgs[1]));
+            gcj.add(new double[]{lat, lon});
+        }
         invalidatePath();
         notifyChanged();
         postInvalidate();
@@ -331,9 +349,14 @@ public class DrawMapView extends View {
 
     /** 把视野移到某个点（搜索定位用） */
     public void focusOn(double wgsLat, double wgsLon, int zoomLevel) {
-        double[] g = CoordShift.wgs2gcj(wgsLat, wgsLon);
-        centerLat = g[0];
-        centerLon = g[1];
+        if (satellite) {
+            centerLat = wgsLat;
+            centerLon = wgsLon;
+        } else {
+            double[] g = CoordShift.wgs2gcj(wgsLat, wgsLon);
+            centerLat = g[0];
+            centerLon = g[1];
+        }
         zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoomLevel));
         notifyViewChanged();
         postInvalidate();
@@ -484,17 +507,18 @@ public class DrawMapView extends View {
         float dotR = dp(Math.max(3f, Math.min(11f, 5f * k)));
 
         // 画已选点连线（带缓存）
-        if (gcj.size() >= 2) {
+        if (displayCount() >= 2) {
             Path path = buildPath(left, top, s);
             canvas.drawPath(path, pLine);
         }
 
         // 画点：首尾加大，中间按缩放收小；点数过多时抽稀避免糊成一片
-        int step = gcj.size() > 60 ? Math.max(1, gcj.size() / 40) : 1;
-        for (int i = 0; i < gcj.size(); i++) {
-            boolean isEnd = (i == 0 || i == gcj.size() - 1);
+        int n = displayCount();
+        int step = n > 60 ? Math.max(1, n / 40) : 1;
+        for (int i = 0; i < n; i++) {
+            boolean isEnd = (i == 0 || i == n - 1);
             if (!isEnd && step > 1 && i % step != 0) continue;
-            double[] g = gcj.get(i);
+            double[] g = displayPoint(i);
             float x = (float) ((lonToX(g[1], rz) - left) * s);
             float y = (float) ((latToY(g[0], rz) - top) * s);
             float r = isEnd ? Math.max(dotR * 1.6f, dp(7f)) : dotR;
@@ -506,17 +530,35 @@ public class DrawMapView extends View {
         drawScaleBar(canvas, w, h);
     }
 
+    /**
+     * 当前图层实际要画的坐标。
+     * 卫星图（Esri）是 WGS-84 → raw；标准图（高德）是 GCJ-02 → gcj。
+     * 以前不管哪层都画 gcj，切到卫星图时整条线会偏约 500 米。
+     */
+    private int displayCount() {
+        return satellite ? raw.size() : gcj.size();
+    }
+
+    private double[] displayPoint(int i) {
+        if (satellite) {
+            Pt p = raw.get(i);
+            return new double[]{p.lat, p.lon};
+        }
+        return gcj.get(i);
+    }
+
     /** 轨迹 Path 缓存：只在点集或视野变化时重建 */
     private Path buildPath(double left, double top, float s) {
         if (cachedPath != null && cacheZoom == zoom
                 && cacheLat == centerLat && cacheLon == centerLon
-                && cacheCount == gcj.size()) {
+                && cacheCount == displayCount()) {
             return cachedPath;
         }
         int rz = drawZ();
         Path path = new Path();
-        for (int i = 0; i < gcj.size(); i++) {
-            double[] g = gcj.get(i);
+        int n = displayCount();
+        for (int i = 0; i < n; i++) {
+            double[] g = displayPoint(i);
             float x = (float) ((lonToX(g[1], rz) - left) * s);
             float y = (float) ((latToY(g[0], rz) - top) * s);
             if (i == 0) path.moveTo(x, y);
@@ -526,7 +568,7 @@ public class DrawMapView extends View {
         cacheZoom = zoom;
         cacheLat = centerLat;
         cacheLon = centerLon;
-        cacheCount = gcj.size();
+        cacheCount = n;
         return path;
     }
 

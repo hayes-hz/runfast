@@ -1,5 +1,7 @@
 # Runfast
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
+
 Android 轨迹模拟与回放工具。注入位置、按配速推进、在地图上绘制和复用路线。
 
 > [!CAUTION]
